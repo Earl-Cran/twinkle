@@ -6,7 +6,7 @@ This repository holds the app downloads. Each copy of Twinkle checks here a few 
 
 ## Install
 
-1. Download the latest version, **[Twinkle 1.1.1](https://github.com/Earl-Cran/twinkle/raw/main/downloads/Twinkle-1.1.1.zip)**, and unzip it.
+1. Download the latest version, **[Twinkle 1.1.2](https://github.com/Earl-Cran/twinkle/raw/main/downloads/Twinkle-1.1.2.zip)**, and unzip it.
 2. Drag **Twinkle** into your Applications folder and open it.
 3. macOS will block it the first time, because it isn't from the App Store or a registered developer. Go to **System Settings › Privacy & Security** and click **Open Anyway**.
 4. If macOS says the app is damaged instead, run `xattr -cr /Applications/Twinkle.app` in Terminal and open it again.
