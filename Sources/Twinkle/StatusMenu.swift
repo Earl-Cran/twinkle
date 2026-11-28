@@ -1,0 +1,282 @@
+import AppKit
+
+/// The menu bar icon and its menu.
+@MainActor
+final class StatusMenuController: NSObject, NSMenuDelegate {
+    private let settings: AppSettings
+    private let openSettings: () -> Void
+    private let item: NSStatusItem
+    private let menu: NSMenu
+    private var conditions: Conditions { Conditions.shared }
+
+    // Twinkling icon
+    private struct IconState: Equatable {
+        var animated: Bool
+        var colours: [String]
+        var pattern: LightPattern
+        var speed: Double
+    }
+    private var iconState: IconState?
+    private var iconTimer: Timer?
+    private let iconStart = CACurrentMediaTime()
+
+    init(settings: AppSettings, openSettings: @escaping () -> Void) {
+        self.settings = settings
+        self.openSettings = openSettings
+        self.item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.menu = NSMenu()
+        super.init()
+        item.button?.image = StatusIcon.make()
+        item.button?.imagePosition = .imageLeading
+        item.button?.toolTip = "Twinkle"
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.menu = menu
+    }
+
+    /// A colourful icon whose three bulbs twinkle along with the lights.
+    func updateIcon(lightsOn: Bool, colourful: Bool, colours: [String], pattern: LightPattern, speed: Double) {
+        let state = IconState(animated: lightsOn && colourful, colours: colours, pattern: pattern, speed: speed)
+        guard state != iconState else { return }
+        iconState = state
+        if state.animated {
+            if iconTimer == nil {
+                iconTimer = Timer.scheduledTimer(timeInterval: 0.25, target: self, selector: #selector(redrawIcon),
+                                                 userInfo: nil, repeats: true)
+                iconTimer?.tolerance = 0.05
+            }
+            redrawIcon()
+        } else {
+            iconTimer?.invalidate()
+            iconTimer = nil
+            item.button?.image = StatusIcon.make()
+        }
+    }
+
+    @objc private func redrawIcon() {
+        guard let state = iconState, state.animated else { return }
+        let t = (CACurrentMediaTime() - iconStart) * state.speed
+        let levels = (0..<3).map { i in
+            CGFloat(Strand.brightness(state.pattern, bulb: i, phase: hash01(i, 11) * .pi * 2,
+                                      rate: 0.6 + hash01(i, 17) * 0.9, t: t))
+        }
+        let colours = state.colours.compactMap { NSColor(hex: $0) }
+        item.button?.image = StatusIcon.make(colours: colours.isEmpty ? nil : colours, levels: levels)
+    }
+
+    /// A little "12" next to the icon through December.
+    func updateBadge(days: Int, show: Bool) {
+        let month = Calendar.current.component(.month, from: Date())
+        let title = show && month == 12 && (1...24).contains(days) ? " \(days)" : ""
+        if item.button?.title != title { item.button?.title = title }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let prefs = settings.prefs
+        let theme = settings.currentTheme
+
+        if prefs.showCountdown, let line = countdownLine(conditions.daysToChristmas) {
+            menu.addItem(note(line, symbol: "gift"))
+            menu.addItem(.separator())
+        }
+
+        let lightsItem = toggle("Lights", on: settings.menuBarEnabled, #selector(toggleLights))
+        if prefs.hotKeys {
+            lightsItem.keyEquivalent = "l"
+            lightsItem.keyEquivalentModifierMask = [.control, .option]
+        }
+        menu.addItem(lightsItem)
+        if settings.menuBarEnabled, let scheduleNote = conditions.scheduleNote {
+            menu.addItem(note(scheduleNote, symbol: "moon.zzz"))
+        }
+        let effectItem = toggle(theme.particles.menuTitle, on: settings.snowEnabled, #selector(toggleEffect))
+        if prefs.hotKeys {
+            effectItem.keyEquivalent = "s"
+            effectItem.keyEquivalentModifierMask = [.control, .option]
+        }
+        menu.addItem(effectItem)
+        if !settings.snowEnabled, prefs.snowFollowsWeather, theme.particles == .snow, !conditions.weatherSummary.isEmpty {
+            menu.addItem(note(conditions.weatherSummary, symbol: "cloud.snow"))
+        }
+
+        menu.addItem(.separator())
+
+        let themes = NSMenu()
+        for t in Theme.allCases {
+            let i = NSMenuItem(title: t.title, action: #selector(pickTheme(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = t.rawValue
+            i.state = !prefs.autoTheme && prefs.theme == t ? .on : .off
+            themes.addItem(i)
+        }
+        themes.addItem(.separator())
+        let auto = NSMenuItem(title: "Change with the Calendar", action: #selector(toggleAutoTheme), keyEquivalent: "")
+        auto.target = self
+        auto.state = prefs.autoTheme ? .on : .off
+        themes.addItem(auto)
+        let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+        themeItem.submenu = themes
+        menu.addItem(themeItem)
+
+        let patterns = NSMenu()
+        for p in LightPattern.allCases {
+            let i = NSMenuItem(title: p.title, action: #selector(pickPattern(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = p.rawValue
+            i.state = settings.menuBar.pattern == p ? .on : .off
+            patterns.addItem(i)
+        }
+        let patternItem = NSMenuItem(title: "Pattern", action: nil, keyEquivalent: "")
+        patternItem.submenu = patterns
+        menu.addItem(patternItem)
+
+        let palettes = NSMenu()
+        for p in Palette.allCases {
+            let i = NSMenuItem(title: p.title, action: #selector(pickPalette(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = p.rawValue
+            i.state = settings.menuBar.palette == p ? .on : .off
+            i.image = PaletteSwatch.image(settings.colors(for: p))
+            palettes.addItem(i)
+        }
+        let paletteItem = NSMenuItem(title: "Colours", action: nil, keyEquivalent: "")
+        paletteItem.submenu = palettes
+        menu.addItem(paletteItem)
+
+        let bulbs = NSMenu()
+        for b in BulbStyle.allCases {
+            let i = NSMenuItem(title: b.title, action: #selector(pickBulb(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = b.rawValue
+            i.state = settings.menuBar.bulbStyle == b ? .on : .off
+            bulbs.addItem(i)
+        }
+        let bulbItem = NSMenuItem(title: "Bulbs", action: nil, keyEquivalent: "")
+        bulbItem.submenu = bulbs
+        menu.addItem(bulbItem)
+
+        menu.addItem(.separator())
+
+        let midnight = NSMenuItem(title: "Preview the New Year Show", action: #selector(previewNewYear), keyEquivalent: "")
+        midnight.target = self
+        if Calendar.current.component(.month, from: Date()) == 12 { menu.addItem(midnight) }
+
+        let prefsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
+        let quit = NSMenuItem(title: "Quit Twinkle", action: #selector(quit), keyEquivalent: "q")
+        quit.target = self
+        menu.addItem(quit)
+    }
+
+    private func countdownLine(_ days: Int) -> String? {
+        switch days {
+        case 0: return "Merry Christmas!"
+        case 1: return "Christmas Eve: 1 sleep to go"
+        case 2...55: return "\(days) sleeps until Christmas"
+        default: return nil
+        }
+    }
+
+    private func toggle(_ title: String, on: Bool, _ action: Selector) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        i.target = self
+        i.state = on ? .on : .off
+        return i
+    }
+
+    private func note(_ title: String, symbol: String) -> NSMenuItem {
+        let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        i.isEnabled = false
+        i.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        return i
+    }
+
+    @objc private func toggleLights() { settings.menuBarEnabled.toggle() }
+    @objc private func toggleEffect() { settings.snowEnabled.toggle() }
+    @objc private func toggleAutoTheme() {
+        settings.prefs.autoTheme.toggle()
+        if settings.prefs.autoTheme { settings.menuBar.palette = settings.currentTheme.palette }
+    }
+    @objc private func showSettings() { openSettings() }
+    @objc private func previewNewYear() { NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil) }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    @objc private func pickTheme(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let t = Theme(rawValue: raw) else { return }
+        settings.applyTheme(t)
+    }
+
+    @objc private func pickPattern(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let p = LightPattern(rawValue: raw) else { return }
+        settings.setPatternEverywhere(p)
+    }
+
+    @objc private func pickPalette(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let p = Palette(rawValue: raw) else { return }
+        settings.setPaletteEverywhere(p)
+    }
+
+    @objc private func pickBulb(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let b = BulbStyle(rawValue: raw) else { return }
+        settings.menuBar.bulbStyle = b
+    }
+}
+
+/// A little string of three bulbs, drawn as a template image so it adapts to light/dark menu bars.
+enum StatusIcon {
+    /// With no colours: a plain template icon. With colours: bulbs in those colours at the given brightness.
+    static func make(colours: [NSColor]? = nil, levels: [CGFloat] = [1, 1, 1]) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
+            let wire = colours == nil ? NSColor.black : NSColor.labelColor
+            ctx.setStrokeColor(wire.cgColor)
+            ctx.setFillColor(wire.cgColor)
+
+            ctx.setLineWidth(1.2)
+            ctx.setLineCap(.round)
+            ctx.move(to: CGPoint(x: 1, y: 15))
+            ctx.addCurve(to: CGPoint(x: 17, y: 15),
+                         control1: CGPoint(x: 6, y: 10.5), control2: CGPoint(x: 12, y: 10.5))
+            ctx.strokePath()
+
+            let bulbs: [(CGFloat, CGFloat, CGFloat)] = [(4.4, 12.7, -0.3), (9.0, 11.6, 0.0), (13.6, 12.7, 0.3)]
+            for (i, bulb) in bulbs.enumerated() {
+                ctx.saveGState()
+                ctx.translateBy(x: bulb.0, y: bulb.1)
+                ctx.rotate(by: bulb.2)
+                ctx.setFillColor(wire.cgColor)
+                ctx.fill(CGRect(x: -1, y: -1.8, width: 2, height: 1.8))
+                if let colours {
+                    let level = i < levels.count ? levels[i] : 1
+                    let c = colours[i % colours.count]
+                    ctx.setFillColor(c.withAlphaComponent(0.35 + 0.65 * level).cgColor)
+                }
+                ctx.fillEllipse(in: CGRect(x: -1.75, y: -7.0, width: 3.5, height: 5.4))
+                ctx.restoreGState()
+            }
+            return true
+        }
+        image.isTemplate = colours == nil
+        image.accessibilityDescription = "Twinkle"
+        return image
+    }
+}
+
+/// Colour dots for the palette menu.
+enum PaletteSwatch {
+    static func image(_ colors: [NSColor]) -> NSImage {
+        let shown = Array(colors.prefix(5))
+        let d: CGFloat = 8, gap: CGFloat = 2
+        let width = CGFloat(shown.count) * d + CGFloat(max(0, shown.count - 1)) * gap
+        return NSImage(size: NSSize(width: max(width, d), height: d), flipped: false) { _ in
+            for (i, c) in shown.enumerated() {
+                c.setFill()
+                NSBezierPath(ovalIn: CGRect(x: CGFloat(i) * (d + gap), y: 0, width: d, height: d)).fill()
+            }
+            return true
+        }
+    }
+}

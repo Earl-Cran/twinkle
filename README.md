@@ -1,8 +1,6 @@
 # Twinkle
 
-Festive lights for the Mac menu bar, with snow that settles on your windows, a visiting robin, a snowman, themes for other holidays and a New Year's Eve fireworks show.
-
-This repository holds the app downloads. Each copy of Twinkle checks here a few times a day and updates itself.
+Festive lights for the Mac menu bar, with snow that settles on your windows, a visiting robin, a snowman, themes for other holidays and a New Year's Eve fireworks show. It's an original app, drawn entirely in code, and it doesn't ask for any special permissions.
 
 ## Install
 
@@ -11,4 +9,69 @@ This repository holds the app downloads. Each copy of Twinkle checks here a few 
 3. macOS will block it the first time, because it isn't from the App Store or a registered developer. Go to **System Settings › Privacy & Security** and click **Open Anyway**.
 4. If macOS says the app is damaged instead, run `xattr -cr /Applications/Twinkle.app` in Terminal and open it again.
 
-You need an Apple silicon Mac (M1 or later) and macOS 14 or newer. Twinkle doesn't ask for any special permissions.
+You need an Apple silicon Mac (M1 or later) and macOS 14 or newer. Once it's installed, Twinkle checks this repository a few times a day and updates itself.
+
+## Features
+
+**Lights**
+- **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar, plus an optional short string along the top of the window you're using.
+- **5 bulb styles:** Classic, Fairy Lights, Festoon, Icicles and Stars.
+- **13 colour palettes**, including Custom, and **7 patterns** with adjustable speed.
+- **Push the lights aside with the pointer.** They swing out of the way, then spring back.
+- **Little touches:** a sparkle on the hour, optional dimming late at night, and a colourful menu bar icon that twinkles along.
+
+**Themes and effects**
+- **Themes:** Christmas, Halloween, New Year's Eve, Hanukkah, Diwali and Valentine's Day. Each sets the colours and what falls: snow, autumn leaves, fireworks or hearts. It can also change with the calendar.
+- **Settling snow** builds up on the tops of windows and along the bottom of the screen. Move a window and its snow pours off.
+- **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
+- **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
+- **Real weather:** add your town and it snows on screen whenever it's snowing outside.
+- **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!" and fireworks.
+
+**Everyday**
+- **Schedule:** only during the festive season, only in the evening, or both.
+- **Christmas countdown** in the menu.
+- **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**.
+- **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
+- **Automation through `twinkle://` links**, e.g. `twinkle://snow/toggle` or `twinkle://theme/halloween` from the Shortcuts app.
+
+## How new versions get published
+
+Every push to `main` is built on a GitHub Mac by `.github/workflows/release.yml`. When the number in `VERSION` is new, the workflow also publishes the app: it adds `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a GitHub release. Every copy of Twinkle then updates itself within a few hours, or straight away with **Check Now** in Settings › General.
+
+To publish a change, bump `VERSION` and push.
+
+## Building it yourself
+
+You need macOS 14 or later and Xcode or the Command Line Tools (`xcode-select --install`).
+
+```bash
+./build.sh --install     # builds, copies to ~/Applications and launches
+./build.sh --release     # also makes build/Twinkle-<version>.zip
+```
+
+## Notes
+
+- Window positions come from the Window Server, which doesn't need Screen Recording permission. Twinkle reads where windows are, not what's in them.
+- Weather and sunset times come from Open-Meteo (free, no account). Only your town and its coordinates are sent.
+- Hiding from screen sharing works with screenshots and most calling apps. Some newer capture methods may still show the overlays.
+
+## Project layout
+
+```
+Package.swift                 Swift package (executable target)
+build.sh                      Builds and signs Twinkle.app (--install, --release)
+VERSION                       Version number; bump it to publish
+latest.json, downloads/       Published versions (written by the workflow)
+Resources/                    Info.plist, app icon
+Sources/Twinkle/
+  main.swift, AppDelegate.swift       App start-up and wiring
+  Settings.swift, Conditions.swift    Settings; schedule, battery, countdown, weather
+  Strand.swift, BulbArt.swift         A string of lights
+  MenuBarLights.swift, WindowLights.swift, Overlay.swift
+  Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
+  Fireworks.swift, NewYear.swift      Fireworks and the midnight show
+  Robin.swift, Snowman.swift          The visitors
+  StatusMenu.swift, SettingsView.swift, URLCommands.swift, HotKeys.swift
+  Updater.swift, LaunchAtLogin.swift, SystemStatus.swift, Geometry.swift
+```

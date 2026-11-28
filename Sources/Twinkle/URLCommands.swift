@@ -1,0 +1,78 @@
+import Foundation
+
+/// `twinkle://` links, so the lights can be driven from Shortcuts, calendar alerts, scripts, etc.
+///
+///   twinkle://menubar/on | off | toggle
+///   twinkle://snow/on | off | toggle
+///   twinkle://all/on | off            (same as menubar)
+///   twinkle://pattern/<steady|twinkle|chase|alternate|breathe|wave|sparkle>
+///   twinkle://colours/<classic|warmWhite|coolWhite|candyCane|frost|retro|evergreen|halloween|champagne|hanukkah|diwali|valentines|custom>
+///   twinkle://theme/<christmas|halloween|newYear|hanukkah|diwali|valentines|auto>
+///   twinkle://bulbs/<classic|fairy|festoon|icicle|star>
+///   twinkle://windowlights/on | off | toggle
+///   twinkle://newyear/preview
+///   twinkle://update
+///   twinkle://settings
+@MainActor
+enum URLCommands {
+    static let examples = [
+        "twinkle://snow/toggle",
+        "twinkle://all/off",
+        "twinkle://pattern/chase",
+        "twinkle://colours/warmWhite",
+        "twinkle://theme/halloween",
+    ]
+
+    static func handle(_ url: URL, settings: AppSettings, openSettings: () -> Void) {
+        guard url.scheme?.lowercased() == "twinkle", let target = url.host?.lowercased() else { return }
+        let arg = url.pathComponents.dropFirst().first ?? "toggle"
+
+        func flag(_ current: Bool) -> Bool {
+            switch arg.lowercased() {
+            case "on", "true", "1", "start": return true
+            case "off", "false", "0", "stop": return false
+            default: return !current
+            }
+        }
+
+        switch target {
+        case "menubar":
+            settings.menuBarEnabled = flag(settings.menuBarEnabled)
+        case "snow":
+            settings.snowEnabled = flag(settings.snowEnabled)
+        case "all", "lights":
+            settings.menuBarEnabled = flag(settings.menuBarEnabled)
+        case "pattern":
+            if let p = LightPattern.allCases.first(where: { $0.rawValue.lowercased() == arg.lowercased() }) {
+                settings.setPatternEverywhere(p)
+            }
+        case "colours", "colors", "palette":
+            if let p = Palette.allCases.first(where: { $0.rawValue.lowercased() == arg.lowercased() }) {
+                settings.setPaletteEverywhere(p)
+            }
+        case "theme":
+            if arg.lowercased() == "auto" {
+                settings.prefs.autoTheme = true
+                settings.menuBar.palette = settings.currentTheme.palette
+            } else if let t = Theme.allCases.first(where: { $0.rawValue.lowercased() == arg.lowercased() }) {
+                settings.applyTheme(t)
+            }
+        case "bulbs":
+            if let b = BulbStyle.allCases.first(where: { $0.rawValue.lowercased() == arg.lowercased() }) {
+                settings.menuBar.bulbStyle = b
+            }
+        case "effects", "fireworks", "leaves", "hearts":
+            settings.snowEnabled = flag(settings.snowEnabled)
+        case "windowlights":
+            settings.prefs.windowLights = flag(settings.prefs.windowLights)
+        case "newyear":
+            NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
+        case "update":
+            Updater.shared.checkNow()
+        case "settings", "preferences":
+            openSettings()
+        default:
+            break
+        }
+    }
+}

@@ -1,0 +1,441 @@
+import AppKit
+import Combine
+import SwiftUI
+
+// MARK: - Patterns
+
+enum LightPattern: String, CaseIterable, Codable, Identifiable {
+    case steady, twinkle, chase, alternate, breathe, wave, sparkle
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .steady: return "Steady"
+        case .twinkle: return "Twinkle"
+        case .chase: return "Chase"
+        case .alternate: return "Alternate"
+        case .breathe: return "Slow Fade"
+        case .wave: return "Wave"
+        case .sparkle: return "Sparkle"
+        }
+    }
+}
+
+// MARK: - Palettes
+
+enum Palette: String, CaseIterable, Codable, Identifiable {
+    case classic, warmWhite, coolWhite, candyCane, frost, retro, evergreen
+    case halloween, champagne, hanukkah, diwali, valentines
+    case custom
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: return "Classic"
+        case .warmWhite: return "Warm White"
+        case .coolWhite: return "Cool White"
+        case .candyCane: return "Candy Cane"
+        case .frost: return "Frost"
+        case .retro: return "Retro"
+        case .evergreen: return "Evergreen"
+        case .halloween: return "Pumpkin"
+        case .champagne: return "Champagne"
+        case .hanukkah: return "Blue & Silver"
+        case .diwali: return "Marigold"
+        case .valentines: return "Sweetheart"
+        case .custom: return "Custom"
+        }
+    }
+
+    /// Hex colours for each palette. `custom` is filled in from settings.
+    var hexes: [String] {
+        switch self {
+        case .classic: return ["#FF2E2E", "#FFB21F", "#2BE35E", "#2F8CFF", "#FF4FD2"]
+        case .warmWhite: return ["#FFD49A"]
+        case .coolWhite: return ["#E4F1FF"]
+        case .candyCane: return ["#FF2B3A", "#FFF6F0"]
+        case .frost: return ["#8ED9FF", "#F2FAFF", "#B9A8FF"]
+        case .retro: return ["#FF7A1A", "#18D6C6", "#FF3355", "#FFD21F", "#3D7BFF"]
+        case .evergreen: return ["#2BE35E", "#FFC53D", "#FF2E2E"]
+        case .halloween: return ["#FF7A00", "#A23BFF", "#7CFF3A"]
+        case .champagne: return ["#FFD27A", "#F4F1E8", "#D9B26A"]
+        case .hanukkah: return ["#2F6BFF", "#F2F6FF", "#8FB8FF"]
+        case .diwali: return ["#FFB000", "#FF6A00", "#FF2E8A", "#FFE08A"]
+        case .valentines: return ["#FF2E5B", "#FF8FB3", "#FFF0F4"]
+        case .custom: return []
+        }
+    }
+}
+
+// MARK: - Bulbs, themes and effects
+
+enum BulbStyle: String, CaseIterable, Codable, Identifiable {
+    case classic, fairy, festoon, icicle, star
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: return "Classic"
+        case .fairy: return "Fairy Lights"
+        case .festoon: return "Festoon"
+        case .icicle: return "Icicles"
+        case .star: return "Stars"
+        }
+    }
+}
+
+/// What falls from the sky.
+enum ParticleKind: String, Codable {
+    case snow, leaves, hearts, fireworks
+
+    var menuTitle: String {
+        switch self {
+        case .snow: return "Let It Snow"
+        case .leaves: return "Falling Leaves"
+        case .hearts: return "Falling Hearts"
+        case .fireworks: return "Fireworks"
+        }
+    }
+
+    var toggleTitle: String {
+        switch self {
+        case .snow: return "Let it snow"
+        case .leaves: return "Falling leaves"
+        case .hearts: return "Falling hearts"
+        case .fireworks: return "Fireworks"
+        }
+    }
+}
+
+enum Theme: String, CaseIterable, Codable, Identifiable {
+    case christmas, halloween, newYear, hanukkah, diwali, valentines
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .christmas: return "Christmas"
+        case .halloween: return "Halloween"
+        case .newYear: return "New Year's Eve"
+        case .hanukkah: return "Hanukkah"
+        case .diwali: return "Diwali"
+        case .valentines: return "Valentine's Day"
+        }
+    }
+
+    var palette: Palette {
+        switch self {
+        case .christmas: return .classic
+        case .halloween: return .halloween
+        case .newYear: return .champagne
+        case .hanukkah: return .hanukkah
+        case .diwali: return .diwali
+        case .valentines: return .valentines
+        }
+    }
+
+    var particles: ParticleKind {
+        switch self {
+        case .christmas, .hanukkah: return .snow
+        case .halloween: return .leaves
+        case .newYear, .diwali: return .fireworks
+        case .valentines: return .hearts
+        }
+    }
+
+    /// Fixed-date holidays only; Hanukkah and Diwali move each year, so they're picked by hand.
+    static func forDate(_ date: Date) -> Theme {
+        let c = Calendar.current.dateComponents([.month, .day], from: date)
+        switch (c.month ?? 0, c.day ?? 0) {
+        case (10, 15...31): return .halloween
+        case (12, 31), (1, 1): return .newYear
+        case (2, 7...14): return .valentines
+        default: return .christmas
+        }
+    }
+}
+
+// MARK: - Styles
+
+/// Everything that describes how one string of lights looks.
+struct StrandStyle: Codable, Equatable {
+    var bulbSize: Double
+    var spacing: Double
+    var cableThickness: Double
+    var cableColorHex: String
+    var palette: Palette
+    var pattern: LightPattern
+    var speed: Double
+    var opacity: Double
+    /// Distance between the points the cable is hooked to.
+    var dropWidth: Double
+    /// How far the cable sags between hooks.
+    var dropHeight: Double
+    var pushWithPointer: Bool
+    var bulbStyle: BulbStyle = .classic
+
+    static let menuBarDefault = StrandStyle(
+        bulbSize: 13, spacing: 26, cableThickness: 1.5, cableColorHex: "#1E3B25",
+        palette: .classic, pattern: .twinkle, speed: 1, opacity: 1,
+        dropWidth: 170, dropHeight: 12, pushWithPointer: true
+    )
+
+    fileprivate enum CodingKeys: String, CodingKey {
+        case bulbSize, spacing, cableThickness, cableColorHex, palette, pattern, speed, opacity
+        case dropWidth, dropHeight, pushWithPointer, bulbStyle
+    }
+}
+
+extension StrandStyle {
+    // Tolerant decoding (in an extension so the memberwise initialiser survives).
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = StrandStyle.menuBarDefault
+        self.init(
+            bulbSize: try c.decodeIfPresent(Double.self, forKey: .bulbSize) ?? d.bulbSize,
+            spacing: try c.decodeIfPresent(Double.self, forKey: .spacing) ?? d.spacing,
+            cableThickness: try c.decodeIfPresent(Double.self, forKey: .cableThickness) ?? d.cableThickness,
+            cableColorHex: try c.decodeIfPresent(String.self, forKey: .cableColorHex) ?? d.cableColorHex,
+            palette: (try? c.decodeIfPresent(Palette.self, forKey: .palette)) ?? d.palette,
+            pattern: (try? c.decodeIfPresent(LightPattern.self, forKey: .pattern)) ?? d.pattern,
+            speed: try c.decodeIfPresent(Double.self, forKey: .speed) ?? d.speed,
+            opacity: try c.decodeIfPresent(Double.self, forKey: .opacity) ?? d.opacity,
+            dropWidth: try c.decodeIfPresent(Double.self, forKey: .dropWidth) ?? d.dropWidth,
+            dropHeight: try c.decodeIfPresent(Double.self, forKey: .dropHeight) ?? d.dropHeight,
+            pushWithPointer: try c.decodeIfPresent(Bool.self, forKey: .pushWithPointer) ?? d.pushWithPointer,
+            bulbStyle: (try? c.decodeIfPresent(BulbStyle.self, forKey: .bulbStyle)) ?? d.bulbStyle
+        )
+    }
+}
+
+struct SnowStyle: Codable, Equatable {
+    var amount: Double = 0.5        // 0.05 ... 1
+    var flakeSize: Double = 1.0     // 0.5 ... 2
+    var speed: Double = 1.0         // 0.3 ... 2.5
+    var wind: Double = 0.0          // -1 ... 1
+    var interactsWithPointer: Bool = true
+    var settlesOnWindows: Bool = true
+    var drift: Double = 14          // deepest snow on a window, pt (4 ... 30)
+    var groundSnow: Bool = true
+    var groundDepth: Double = 36    // deepest snow along the bottom of the screen, pt (10 ... 80)
+    var gusts: Bool = true
+    var robin: Bool = true
+    var snowman: Bool = true
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case amount, flakeSize, speed, wind, interactsWithPointer, settlesOnWindows, drift
+        case groundSnow, groundDepth, gusts, robin, snowman
+    }
+
+    // Tolerant decoding, so settings saved by older versions keep their values.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SnowStyle()
+        amount = try c.decodeIfPresent(Double.self, forKey: .amount) ?? d.amount
+        flakeSize = try c.decodeIfPresent(Double.self, forKey: .flakeSize) ?? d.flakeSize
+        speed = try c.decodeIfPresent(Double.self, forKey: .speed) ?? d.speed
+        wind = try c.decodeIfPresent(Double.self, forKey: .wind) ?? d.wind
+        interactsWithPointer = try c.decodeIfPresent(Bool.self, forKey: .interactsWithPointer) ?? d.interactsWithPointer
+        settlesOnWindows = try c.decodeIfPresent(Bool.self, forKey: .settlesOnWindows) ?? d.settlesOnWindows
+        drift = try c.decodeIfPresent(Double.self, forKey: .drift) ?? d.drift
+        groundSnow = try c.decodeIfPresent(Bool.self, forKey: .groundSnow) ?? d.groundSnow
+        groundDepth = try c.decodeIfPresent(Double.self, forKey: .groundDepth) ?? d.groundDepth
+        gusts = try c.decodeIfPresent(Bool.self, forKey: .gusts) ?? d.gusts
+        robin = try c.decodeIfPresent(Bool.self, forKey: .robin) ?? d.robin
+        snowman = try c.decodeIfPresent(Bool.self, forKey: .snowman) ?? d.snowman
+    }
+}
+
+/// A town picked for weather and sunset times.
+struct Place: Codable, Equatable {
+    var name: String
+    var latitude: Double
+    var longitude: Double
+}
+
+/// Everything else: schedule, theme, little touches, privacy and power.
+struct Prefs: Codable, Equatable {
+    var hideFromCapture = true
+    var showCountdown = true
+    var scheduleSeason = false
+    var scheduleEvenings = false
+    /// -1 = at sunset, otherwise the hour (0–23) the lights come on.
+    var eveningStart = -1
+    /// The hour (0–23) the lights go off.
+    var eveningEnd = 23
+    var energySaver = true
+    var dimAtNight = false
+    var sparkleOnHour = true
+    var theme: Theme = .christmas
+    var autoTheme = false
+    var snowFollowsWeather = false
+    var place: Place?
+    var newYearShow = true
+    var windowLights = true
+    var hotKeys = true
+    var colourfulIcon = true
+    var autoUpdate = true
+
+    init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case hideFromCapture, showCountdown, scheduleSeason, scheduleEvenings, eveningStart, eveningEnd
+        case energySaver, dimAtNight, sparkleOnHour, theme, autoTheme, snowFollowsWeather, place
+        case newYearShow, windowLights, hotKeys, colourfulIcon, autoUpdate
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = Prefs()
+        hideFromCapture = try c.decodeIfPresent(Bool.self, forKey: .hideFromCapture) ?? d.hideFromCapture
+        showCountdown = try c.decodeIfPresent(Bool.self, forKey: .showCountdown) ?? d.showCountdown
+        scheduleSeason = try c.decodeIfPresent(Bool.self, forKey: .scheduleSeason) ?? d.scheduleSeason
+        scheduleEvenings = try c.decodeIfPresent(Bool.self, forKey: .scheduleEvenings) ?? d.scheduleEvenings
+        eveningStart = try c.decodeIfPresent(Int.self, forKey: .eveningStart) ?? d.eveningStart
+        eveningEnd = try c.decodeIfPresent(Int.self, forKey: .eveningEnd) ?? d.eveningEnd
+        energySaver = try c.decodeIfPresent(Bool.self, forKey: .energySaver) ?? d.energySaver
+        dimAtNight = try c.decodeIfPresent(Bool.self, forKey: .dimAtNight) ?? d.dimAtNight
+        sparkleOnHour = try c.decodeIfPresent(Bool.self, forKey: .sparkleOnHour) ?? d.sparkleOnHour
+        theme = (try? c.decodeIfPresent(Theme.self, forKey: .theme)) ?? d.theme
+        autoTheme = try c.decodeIfPresent(Bool.self, forKey: .autoTheme) ?? d.autoTheme
+        snowFollowsWeather = try c.decodeIfPresent(Bool.self, forKey: .snowFollowsWeather) ?? d.snowFollowsWeather
+        place = try? c.decodeIfPresent(Place.self, forKey: .place)
+        newYearShow = try c.decodeIfPresent(Bool.self, forKey: .newYearShow) ?? d.newYearShow
+        windowLights = try c.decodeIfPresent(Bool.self, forKey: .windowLights) ?? d.windowLights
+        hotKeys = try c.decodeIfPresent(Bool.self, forKey: .hotKeys) ?? d.hotKeys
+        colourfulIcon = try c.decodeIfPresent(Bool.self, forKey: .colourfulIcon) ?? d.colourfulIcon
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
+    }
+}
+
+// MARK: - Settings store
+
+@MainActor
+final class AppSettings: ObservableObject {
+    static let shared = AppSettings()
+
+    private enum Key {
+        static let menuBarEnabled = "menuBarEnabled"
+        static let snowEnabled = "snowEnabled"
+        static let allDisplays = "allDisplays"
+        static let menuBar = "menuBarStyle"
+        static let snow = "snowStyle"
+        static let customColors = "customColors"
+        static let prefs = "prefs"
+    }
+
+    private let defaults = UserDefaults.standard
+
+    @Published var menuBarEnabled: Bool { didSet { defaults.set(menuBarEnabled, forKey: Key.menuBarEnabled) } }
+    @Published var snowEnabled: Bool { didSet { defaults.set(snowEnabled, forKey: Key.snowEnabled) } }
+    @Published var allDisplays: Bool { didSet { defaults.set(allDisplays, forKey: Key.allDisplays) } }
+    @Published var menuBar: StrandStyle { didSet { save(menuBar, Key.menuBar) } }
+    @Published var snow: SnowStyle { didSet { save(snow, Key.snow) } }
+    @Published var customColorHexes: [String] { didSet { defaults.set(customColorHexes, forKey: Key.customColors) } }
+    @Published var prefs: Prefs { didSet { save(prefs, Key.prefs) } }
+
+    private init() {
+        let d = UserDefaults.standard
+        d.register(defaults: [
+            Key.menuBarEnabled: true,
+            Key.snowEnabled: false,
+            Key.allDisplays: true,
+        ])
+        menuBarEnabled = d.bool(forKey: Key.menuBarEnabled)
+        snowEnabled = d.bool(forKey: Key.snowEnabled)
+        allDisplays = d.bool(forKey: Key.allDisplays)
+        menuBar = Self.load(StrandStyle.self, Key.menuBar, from: d) ?? .menuBarDefault
+        snow = Self.load(SnowStyle.self, Key.snow, from: d) ?? SnowStyle()
+        let custom = d.stringArray(forKey: Key.customColors) ?? []
+        customColorHexes = custom.count == 3 ? custom : ["#FF2E2E", "#FFD49A", "#2BE35E"]
+        prefs = Self.load(Prefs.self, Key.prefs, from: d) ?? Prefs()
+    }
+
+    /// Resolved bulb colours for a palette.
+    func colors(for palette: Palette) -> [NSColor] {
+        let hexes = palette == .custom ? customColorHexes : palette.hexes
+        let colors = hexes.compactMap { NSColor(hex: $0) }
+        return colors.isEmpty ? [.systemRed] : colors
+    }
+
+    /// Used by the menu and URL commands.
+    func setPatternEverywhere(_ pattern: LightPattern) {
+        menuBar.pattern = pattern
+    }
+
+    func setPaletteEverywhere(_ palette: Palette) {
+        menuBar.palette = palette
+    }
+
+    /// Picks a theme by hand: its colours go on the lights and its effect replaces the snow.
+    func applyTheme(_ theme: Theme) {
+        prefs.theme = theme
+        prefs.autoTheme = false
+        menuBar.palette = theme.palette
+    }
+
+    /// The theme in force right now.
+    var currentTheme: Theme {
+        prefs.autoTheme ? Theme.forDate(Date()) : prefs.theme
+    }
+
+    private func save<T: Encodable>(_ value: T, _ key: String) {
+        if let data = try? JSONEncoder().encode(value) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, _ key: String, from d: UserDefaults) -> T? {
+        guard let data = d.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+}
+
+// MARK: - Colour helpers
+
+extension NSColor {
+    convenience init?(hex: String) {
+        var s = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
+        self.init(
+            srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
+            green: CGFloat((v >> 8) & 0xFF) / 255,
+            blue: CGFloat(v & 0xFF) / 255,
+            alpha: 1
+        )
+    }
+
+    var hexString: String {
+        let c = usingColorSpace(.sRGB) ?? self
+        let r = Int((c.redComponent * 255).rounded()).clamped(0, 255)
+        let g = Int((c.greenComponent * 255).rounded()).clamped(0, 255)
+        let b = Int((c.blueComponent * 255).rounded()).clamped(0, 255)
+        return String(format: "#%02X%02X%02X", r, g, b)
+    }
+
+    func mixed(with other: NSColor, _ fraction: CGFloat) -> NSColor {
+        let a = usingColorSpace(.sRGB) ?? self
+        let b = other.usingColorSpace(.sRGB) ?? other
+        return a.blended(withFraction: fraction, of: b) ?? a
+    }
+}
+
+extension Int {
+    func clamped(_ lo: Int, _ hi: Int) -> Int { Swift.min(Swift.max(self, lo), hi) }
+}
+
+extension Binding where Value == String {
+    /// Bridges a stored hex string to a SwiftUI `Color` for `ColorPicker`.
+    func asColor(fallback: NSColor = .systemRed) -> Binding<Color> {
+        Binding<Color>(
+            get: { Color(nsColor: NSColor(hex: wrappedValue) ?? fallback) },
+            set: { wrappedValue = NSColor($0).hexString }
+        )
+    }
+}

@@ -1,0 +1,72 @@
+name: Build and publish
+
+# Builds Twinkle on a GitHub Mac for every change. When VERSION has a new number,
+# it also publishes the app: downloads/Twinkle-<version>.zip, latest.json (which every
+# copy of Twinkle checks for updates) and a GitHub release.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Sources/**'
+      - 'Resources/**'
+      - 'Package.swift'
+      - 'VERSION'
+      - 'build.sh'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ -f "downloads/Twinkle-$VERSION.zip" ]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        run: ./build.sh --release
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build/build.log
+          if-no-files-found: ignore
+
+      - name: Publish
+        if: steps.version.outputs.published == 'false'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p downloads
+          cp "build/Twinkle-$VERSION.zip" downloads/
+          printf '{\n  "version": "%s",\n  "url": "https://raw.githubusercontent.com/%s/main/downloads/Twinkle-%s.zip"\n}\n' \
+            "$VERSION" "$GITHUB_REPOSITORY" "$VERSION" > latest.json
+          sed -i '' -E "s#\[Twinkle [0-9.]+\]\(https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-[0-9.]+\.zip\)#[Twinkle $VERSION](https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-$VERSION.zip)#" README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads latest.json README.md
+          git commit -m "Publish Twinkle $VERSION"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
+            --title "Twinkle $VERSION" --notes "Built automatically from ${GITHUB_SHA::7}." || true
