@@ -12,6 +12,7 @@ import Foundation
 ///   twinkle://windowlights/on | off | toggle
 ///   twinkle://newyear/preview
 ///   twinkle://update
+///   twinkle://send                    (send a twinkle to the paired Mac)
 ///   twinkle://settings
 @MainActor
 enum URLCommands {
@@ -67,6 +68,8 @@ enum URLCommands {
             settings.prefs.windowLights = flag(settings.prefs.windowLights)
         case "newyear":
             NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
+        case "send", "twinkle":
+            TwinkleLink.shared.send(name: settings.prefs.senderName)
         case "update":
             Updater.shared.checkNow()
         case "settings", "preferences":

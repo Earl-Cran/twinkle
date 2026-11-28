@@ -94,6 +94,11 @@ final class MenuBarLights: NSObject {
         }
     }
 
+    /// Pulse every string of lights like a heartbeat.
+    func heartbeat() {
+        overlays.values.forEach { $0.heartbeat() }
+    }
+
     // MARK: Sparkle on the hour
 
     private func scheduleSparkle(_ on: Bool) {

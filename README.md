@@ -9,7 +9,7 @@ Festive lights for the Mac menu bar, with snow that settles on your windows, a v
 3. macOS will block it the first time, because it isn't from the App Store or a registered developer. Go to **System Settings › Privacy & Security** and click **Open Anyway**.
 4. If macOS says the app is damaged instead, run `xattr -cr /Applications/Twinkle.app` in Terminal and open it again.
 
-You need an Apple silicon Mac (M1 or later) and macOS 14 or newer. Once it's installed, Twinkle checks this repository a few times a day and updates itself.
+It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's installed, Twinkle checks this repository a few times a day and updates itself.
 
 ## Features
 
@@ -27,12 +27,14 @@ You need an Apple silicon Mac (M1 or later) and macOS 14 or newer. Once it's ins
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
 - **Real weather:** add your town and it snows on screen whenever it's snowing outside.
 - **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!" and fireworks.
+- **Northern lights:** a soft aurora shimmers along the top of the screen after sunset, glowing through the menu bar.
 
 **Everyday**
 - **Schedule:** only during the festive season, only in the evening, or both.
 - **Christmas countdown** in the menu.
 - **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**.
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
+- **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent.
 - **Automation through `twinkle://` links**, e.g. `twinkle://snow/toggle` or `twinkle://theme/halloween` from the Shortcuts app.
 
 ## How new versions get published
@@ -48,12 +50,14 @@ You need macOS 14 or later and Xcode or the Command Line Tools (`xcode-select --
 ```bash
 ./build.sh --install     # builds, copies to ~/Applications and launches
 ./build.sh --release     # also makes build/Twinkle-<version>.zip
+./build.sh --universal   # Apple silicon + Intel (needs full Xcode)
 ```
 
 ## Notes
 
 - Window positions come from the Window Server, which doesn't need Screen Recording permission. Twinkle reads where windows are, not what's in them.
 - Weather and sunset times come from Open-Meteo (free, no account). Only your town and its coordinates are sent.
+- The app is built for both Apple silicon and Intel (`./build.sh --universal`, which needs full Xcode). GitHub always builds it that way.
 - Hiding from screen sharing works with screenshots and most calling apps. Some newer capture methods may still show the overlays.
 
 ## Project layout
@@ -72,6 +76,8 @@ Sources/Twinkle/
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
   Robin.swift, Snowman.swift          The visitors
+  Aurora.swift                        Northern lights
+  TwinkleLink.swift                   Send a twinkle (pairing, ntfy.sh, heart shower)
   StatusMenu.swift, SettingsView.swift, URLCommands.swift, HotKeys.swift
   Updater.swift, LaunchAtLogin.swift, SystemStatus.swift, Geometry.swift
 ```

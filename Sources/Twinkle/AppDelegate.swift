@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarLights: MenuBarLights!
     private var windowLights: WindowLights!
     private var newYear: NewYearShow!
+    private var aurora: Aurora!
+    private var heartBurst: HeartBurst!
     private var snow: SnowController!
     private var settingsWindow: SettingsWindowController!
     private var statusMenu: StatusMenuController!
@@ -17,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarLights = MenuBarLights(settings: settings)
         windowLights = WindowLights()
         newYear = NewYearShow()
+        aurora = Aurora()
+        heartBurst = HeartBurst()
         snow = SnowController(settings: settings)
         settingsWindow = SettingsWindowController(settings: settings)
         statusMenu = StatusMenuController(settings: settings) { [weak self] in self?.settingsWindow.show() }
@@ -43,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               name: NSWorkspace.didWakeNotification, object: nil)
         center.addObserver(self, selector: #selector(hotKeyPressed(_:)), name: .twinkleHotKey, object: nil)
         center.addObserver(self, selector: #selector(previewNewYear), name: .twinklePreviewNewYear, object: nil)
+        center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
 
         Updater.shared.start()
 
@@ -81,7 +86,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         newYear.preview()
     }
 
+    @objc private func twinkleArrived(_ note: Notification) {
+        let name = note.object as? String ?? ""
+        menuBarLights.heartbeat()
+        heartBurst.show(from: name, hidden: settings.prefs.hideFromCapture)
+    }
+
     @objc private func screensChanged() {
+        aurora.reset()
         conditions.refreshWeatherSoon()
         conditions.evaluate()
         apply(force: true)
@@ -105,6 +117,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         windowLights.refresh(enabled: prefs.windowLights, config: lights, powerSaving: conditions.powerSaving,
                              hidden: prefs.hideFromCapture, force: force)
         newYear.configure(enabled: prefs.newYearShow, hidden: prefs.hideFromCapture)
+        aurora.refresh(enabled: prefs.northernLights && conditions.isDark,
+                       powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture)
+        TwinkleLink.shared.configure(code: prefs.twinkleCode)
         HotKeys.setEnabled(prefs.hotKeys)
 
         // Real snow takes over when it's snowing outside and the manual switch is off.

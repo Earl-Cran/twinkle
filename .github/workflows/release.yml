@@ -40,8 +40,12 @@ jobs:
             echo "published=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Build
-        run: ./build.sh --release
+      - name: Build (Apple silicon + Intel)
+        run: |
+          ./build.sh --release --universal
+          echo "Architectures: $(lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle)"
+          lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle | grep -q x86_64
+          lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle | grep -q arm64
 
       - name: Keep the build log
         if: always()

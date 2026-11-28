@@ -130,6 +130,7 @@ final class LightsOverlay {
     func setPowerSaving(_ saving: Bool) { view.setFPS(saving ? 15 : 30) }
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }
     func sparkle() { strand?.sparkle() }
+    func heartbeat() { strand?.heartbeat() }
 
     private func tick(_ link: CADisplayLink) {
         beforeStep?()

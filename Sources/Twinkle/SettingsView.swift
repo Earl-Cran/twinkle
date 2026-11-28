@@ -14,7 +14,7 @@ final class SettingsWindowController {
     func show() {
         if window == nil {
             let root = SettingsView(settings: settings, status: SystemStatus.shared, conditions: Conditions.shared,
-                                    updater: Updater.shared)
+                                    updater: Updater.shared, link: TwinkleLink.shared)
             let host = NSHostingController(rootView: root)
             let w = NSWindow(contentViewController: host)
             w.title = "Twinkle Settings"
@@ -36,6 +36,7 @@ struct SettingsView: View {
     @ObservedObject var status: SystemStatus
     @ObservedObject var conditions: Conditions
     @ObservedObject var updater: Updater
+    @ObservedObject var link: TwinkleLink
 
     var body: some View {
         TabView {
@@ -45,7 +46,7 @@ struct SettingsView: View {
                 .tabItem { Label("Effects", systemImage: "snowflake") }
             ScheduleTab(settings: settings, conditions: conditions)
                 .tabItem { Label("Schedule", systemImage: "clock") }
-            GeneralTab(settings: settings, status: status, conditions: conditions, updater: updater)
+            GeneralTab(settings: settings, status: status, conditions: conditions, updater: updater, link: link)
                 .tabItem { Label("General", systemImage: "gearshape") }
         }
         .frame(width: 500, height: 640)
@@ -212,6 +213,15 @@ private struct EffectsTab: View {
             .disabled(kind != .snow)
 
             Section {
+                Toggle("Northern lights after dark", isOn: $settings.prefs.northernLights)
+            } header: {
+                Text("Night sky")
+            } footer: {
+                Text("A soft aurora shimmers along the top of the screen from sunset until 7am, glowing through the menu bar. With your town set, it follows the real sunset.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Snow when it's snowing outside", isOn: $settings.prefs.snowFollowsWeather)
                     .disabled(settings.prefs.place == nil)
                 if settings.prefs.place == nil {
@@ -291,6 +301,7 @@ private struct GeneralTab: View {
     @ObservedObject var status: SystemStatus
     @ObservedObject var conditions: Conditions
     @ObservedObject var updater: Updater
+    @ObservedObject var link: TwinkleLink
 
     var body: some View {
         Form {
@@ -309,6 +320,47 @@ private struct GeneralTab: View {
                 Text("Your town")
             } footer: {
                 Text("Used for sunset times and real snow. Only the town is sent to Open-Meteo, a free weather service. Clear the box and press Find to forget it.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                TextField("Your name", text: $settings.prefs.senderName)
+                if let code = settings.prefs.twinkleCode {
+                    LabeledContent("Pairing code") {
+                        HStack {
+                            Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                            Button {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(code, forType: .string)
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Copy")
+                        }
+                    }
+                    HStack {
+                        Button("Send a Twinkle ♥") { link.send(name: settings.prefs.senderName) }
+                        Spacer()
+                        Button("Unpair") { settings.prefs.twinkleCode = nil }
+                    }
+                } else {
+                    Button("Create a Pairing Code") { settings.prefs.twinkleCode = TwinkleLink.newCode() }
+                    HStack {
+                        TextField("Or type the code from the other Mac", text: $link.codeEntry)
+                            .onSubmit { pair() }
+                        Button("Pair") { pair() }
+                    }
+                }
+                if !link.status.isEmpty {
+                    Text(link.status)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            } header: {
+                Text("Send a twinkle")
+            } footer: {
+                Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
                     .foregroundStyle(.secondary)
             }
 
@@ -389,6 +441,15 @@ private struct GeneralTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+extension GeneralTab {
+    fileprivate func pair() {
+        if let code = TwinkleLink.normalise(link.codeEntry) {
+            settings.prefs.twinkleCode = code
+            link.codeEntry = ""
+        }
     }
 }
 

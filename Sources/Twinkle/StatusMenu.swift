@@ -158,6 +158,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        if prefs.twinkleCode != nil {
+            let send = NSMenuItem(title: "Send a Twinkle ♥", action: #selector(sendTwinkle), keyEquivalent: "")
+            send.target = self
+            send.image = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: nil)
+            menu.addItem(send)
+            menu.addItem(.separator())
+        }
+
         let midnight = NSMenuItem(title: "Preview the New Year Show", action: #selector(previewNewYear), keyEquivalent: "")
         midnight.target = self
         if Calendar.current.component(.month, from: Date()) == 12 { menu.addItem(midnight) }
@@ -201,6 +209,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if settings.prefs.autoTheme { settings.menuBar.palette = settings.currentTheme.palette }
     }
     @objc private func showSettings() { openSettings() }
+    @objc private func sendTwinkle() {
+        TwinkleLink.shared.send(name: settings.prefs.senderName)
+    }
     @objc private func previewNewYear() { NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil) }
     @objc private func quit() { NSApp.terminate(nil) }
 

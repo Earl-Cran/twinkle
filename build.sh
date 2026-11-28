@@ -3,6 +3,7 @@
 #   ./build.sh                       build only
 #   ./build.sh --install             build, copy to ~/Applications and launch
 #   ./build.sh --release             also make build/Twinkle-<version>.zip to publish as an update
+#   ./build.sh --universal           build for both Apple silicon and Intel (needs full Xcode)
 #
 # The version comes from the VERSION file. Bump it before a release so other Macs update.
 # Needs macOS 14+ and Xcode or the Command Line Tools (xcode-select --install).
@@ -15,17 +16,19 @@ exec > >(tee build/build.log) 2>&1
 
 INSTALL=0
 RELEASE=0
+ARCH_FLAGS=()
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
     --release) RELEASE=1 ;;
+    --universal) ARCH_FLAGS=(--arch arm64 --arch x86_64) ;;
   esac
 done
 VERSION="$(tr -d '[:space:]' < VERSION 2>/dev/null || echo 1.0)"
 
 echo "› Compiling Twinkle $VERSION (release)…"
-swift build -c release
-BIN_DIR="$(swift build -c release --show-bin-path)"
+swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"}
+BIN_DIR="$(swift build -c release ${ARCH_FLAGS[@]+"${ARCH_FLAGS[@]}"} --show-bin-path)"
 
 APP="build/Twinkle.app"
 rm -rf "$APP"

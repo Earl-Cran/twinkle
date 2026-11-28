@@ -45,6 +45,8 @@ final class Strand {
     private var settled = true
     private var appliedSteady = false
     private var sparkleUntil: CFTimeInterval = 0
+    private var heartbeatStart: CFTimeInterval = 0
+    private var heartbeatUntil: CFTimeInterval = 0
 
     private struct Bulb {
         let container: CALayer
@@ -333,8 +335,24 @@ final class Strand {
         sparkleUntil = CACurrentMediaTime() + seconds
     }
 
+    /// "Ba-dum, ba-dum": every bulb pulses together like a heartbeat (when a twinkle arrives).
+    func heartbeat(for seconds: Double = 4) {
+        heartbeatStart = CACurrentMediaTime()
+        heartbeatUntil = heartbeatStart + seconds
+    }
+
     private func applyBrightness(time: Double) {
         let wall = CACurrentMediaTime()
+        if wall < heartbeatUntil {
+            appliedSteady = false
+            let beat = (wall - heartbeatStart).truncatingRemainder(dividingBy: 1.0)
+            let v: Float = (beat < 0.12 || (beat > 0.24 && beat < 0.38)) ? 1 : 0.15
+            for b in bulbs {
+                b.lit.opacity = v
+                b.glow.opacity = v
+            }
+            return
+        }
         if wall < sparkleUntil {
             appliedSteady = false
             let frame = Int(wall * 14)
