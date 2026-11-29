@@ -76,6 +76,15 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         let prefs = settings.prefs
         let theme = settings.currentTheme
 
+        if let update = Updater.shared.pending {
+            let name = update.version.split(separator: ".").count > 3 ? "Test Version \(update.version)" : "Twinkle \(update.version)"
+            let item = NSMenuItem(title: "Update to \(name)…", action: #selector(showUpdate), keyEquivalent: "")
+            item.target = self
+            item.image = NSImage(systemSymbolName: "arrow.down.circle", accessibilityDescription: nil)
+            menu.addItem(item)
+            menu.addItem(.separator())
+        }
+
         if prefs.showCountdown, let line = countdownLine(conditions.daysToChristmas) {
             menu.addItem(note(line, symbol: "gift"))
             menu.addItem(.separator())
@@ -209,6 +218,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         if settings.prefs.autoTheme { settings.menuBar.palette = settings.currentTheme.palette }
     }
     @objc private func showSettings() { openSettings() }
+    @objc private func showUpdate() { Updater.shared.offer() }
     @objc private func sendTwinkle() {
         TwinkleLink.shared.send(name: settings.prefs.senderName)
     }

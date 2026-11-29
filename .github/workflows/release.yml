@@ -18,6 +18,7 @@ on:
       - 'Package.swift'
       - 'VERSION'
       - 'build.sh'
+      - 'WHATSNEW.md'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
@@ -76,10 +77,13 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The notes are the latest change's summary, shown in the update pop-up.
+          SUBJECT="$(git log -1 --format=%s | sed -E 's/ *\((test)\)$//')"
+          printf -- '- %s\n' "$SUBJECT" > test-notes.md
           gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
             --prerelease --target "$GITHUB_SHA" \
             --title "Twinkle $VERSION (test)" \
-            --notes "Test version built from ${GITHUB_SHA::7} on the beta branch."
+            --notes-file test-notes.md
 
       - name: Publish normal version
         if: steps.version.outputs.channel == 'normal' && steps.version.outputs.published == 'false'
@@ -89,8 +93,25 @@ jobs:
         run: |
           mkdir -p downloads
           cp "build/Twinkle-$VERSION.zip" downloads/
-          printf '{\n  "version": "%s",\n  "url": "https://raw.githubusercontent.com/%s/main/downloads/Twinkle-%s.zip"\n}\n' \
-            "$VERSION" "$GITHUB_REPOSITORY" "$VERSION" > latest.json
+          # latest.json tells every copy of Twinkle about the new version, with the notes from WHATSNEW.md.
+          python3 - <<'PY'
+          import json, os
+          notes = []
+          if os.path.exists("WHATSNEW.md"):
+              for line in open("WHATSNEW.md", encoding="utf-8"):
+                  line = line.strip()
+                  if line.startswith(("- ", "* ")):
+                      notes.append(line[2:].strip())
+          version, repo = os.environ["VERSION"], os.environ["GITHUB_REPOSITORY"]
+          manifest = {
+              "version": version,
+              "url": f"https://raw.githubusercontent.com/{repo}/main/downloads/Twinkle-{version}.zip",
+              "notes": notes,
+          }
+          with open("latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          PY
           sed -i '' -E "s#\[Twinkle [0-9.]+\]\(https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-[0-9.]+\.zip\)#[Twinkle $VERSION](https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-$VERSION.zip)#" README.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -99,4 +120,4 @@ jobs:
           git pull --rebase origin main
           git push origin HEAD:main
           gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
-            --title "Twinkle $VERSION" --notes "Built automatically from ${GITHUB_SHA::7}." || true
+            --title "Twinkle $VERSION" --notes-file WHATSNEW.md || true

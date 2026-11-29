@@ -418,7 +418,7 @@ private struct GeneralTab: View {
             }
 
             Section {
-                Toggle("Install updates automatically", isOn: $settings.prefs.autoUpdate)
+                Toggle("Check for updates automatically", isOn: $settings.prefs.autoUpdate)
                 Toggle("Get test versions first", isOn: Binding(
                     get: { settings.prefs.betaUpdates },
                     set: { on in
@@ -441,7 +441,7 @@ private struct GeneralTab: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Twinkle checks for a new version a few times a day, installs it and restarts itself. Test versions are new features still being tried out. Switch them off to go back to the latest normal version.")
+                Text("Twinkle checks for a new version a few times a day and shows you what's new. Click Update Now and it installs the update and restarts itself. Test versions are new features still being tried out. Switch them off to go back to the latest normal version.")
                     .foregroundStyle(.secondary)
             }
 
