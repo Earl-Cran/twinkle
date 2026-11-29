@@ -4,6 +4,8 @@ import QuartzCore
 
 extension Notification.Name {
     /// A twinkle arrived from the paired Mac. `object` is the sender's name (possibly empty).
+    /// `userInfo` may hold "count" (Int, for several caught up at once) and "sent" (Date, for
+    /// twinkles that arrived while this Mac was off, asleep or locked).
     static let twinkleReceived = Notification.Name("TwinkleReceived")
 }
 
@@ -28,6 +30,39 @@ final class TwinkleLink: NSObject, ObservableObject {
         return id
     }()
     private let lastIDKey = "twinkleLastMessageID"
+    private let waitingKey = "twinkleWaiting"
+
+    /// A twinkle that hasn't been shown yet.
+    private struct Arrival: Codable {
+        let id: String?
+        let name: String
+        let sent: Date
+    }
+
+    /// ntfy.sh keeps messages for 12 hours, so that's how far back missed twinkles can go.
+    private static let keepFor: TimeInterval = 12 * 3600
+    private var waiting: [Arrival] = []
+    private var seenIDs = Set<String>()
+    private var flushTimer: Timer?
+
+    override init() {
+        super.init()
+        if let data = UserDefaults.standard.data(forKey: waitingKey),
+           let saved = try? JSONDecoder().decode([Arrival].self, from: data) {
+            waiting = saved.filter { Date().timeIntervalSince($0.sent) < Self.keepFor }
+            seenIDs = Set(waiting.compactMap(\.id))
+        }
+        // Twinkles that came in while the screen was locked or asleep wait until someone can see them.
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(screenAvailable),
+                              name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screenAvailable),
+                              name: NSWorkspace.sessionDidBecomeActiveNotification, object: nil)
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(screenAvailable),
+                                                            name: NSNotification.Name("com.apple.screenIsUnlocked"),
+                                                            object: nil)
+        if !waiting.isEmpty { scheduleFlush(after: 5) }
+    }
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -136,10 +171,65 @@ final class TwinkleLink: NSObject, ObservableObject {
         guard let message = event.message else { return }
         let parts = message.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
         guard parts.count >= 2, parts[0] == "twinkle", parts[1] != deviceID else { return }
-        // Skip old twinkles caught up after a long sleep.
-        if let time = event.time, Date().timeIntervalSince1970 - time > 30 * 60 { return }
-        let name = parts.count > 2 ? parts[2] : ""
-        NotificationCenter.default.post(name: .twinkleReceived, object: name)
+        let sent = event.time.map { Date(timeIntervalSince1970: $0) } ?? Date()
+        guard Date().timeIntervalSince(sent) < Self.keepFor else { return }
+        if let id = event.id {
+            guard !seenIDs.contains(id) else { return }
+            seenIDs.insert(id)
+        }
+        waiting.append(Arrival(id: event.id, name: parts.count > 2 ? parts[2] : "", sent: sent))
+        saveWaiting()
+        // Missed twinkles arrive in a rush after waking up; gather them into one shower.
+        scheduleFlush(after: 1)
+    }
+
+    private func saveWaiting() {
+        if let data = try? JSONEncoder().encode(waiting) {
+            UserDefaults.standard.set(data, forKey: waitingKey)
+        }
+    }
+
+    private func scheduleFlush(after delay: TimeInterval) {
+        flushTimer?.invalidate()
+        let t = Timer(timeInterval: delay, target: self, selector: #selector(flush), userInfo: nil, repeats: false)
+        RunLoop.main.add(t, forMode: .common)
+        flushTimer = t
+    }
+
+    @objc private func screenAvailable() {
+        if !waiting.isEmpty { scheduleFlush(after: 1.5) }
+    }
+
+    @objc private func flush() {
+        flushTimer = nil
+        waiting.removeAll { Date().timeIntervalSince($0.sent) >= Self.keepFor }
+        guard !waiting.isEmpty else {
+            saveWaiting()
+            return
+        }
+        // Keep them until the screen is on and unlocked.
+        guard Self.screenIsVisible else { return }
+        let batch = waiting
+        waiting = []
+        saveWaiting()
+
+        let latest = batch.max { $0.sent < $1.sent }!
+        let sameName = batch.allSatisfy { $0.name == latest.name }
+        var info: [String: Any] = ["count": batch.count]
+        // Only label it with a time if it's been waiting a while.
+        if Date().timeIntervalSince(latest.sent) > 90 || batch.count > 1 {
+            info["sent"] = latest.sent
+        }
+        NotificationCenter.default.post(name: .twinkleReceived, object: sameName ? latest.name : "", userInfo: info)
+    }
+
+    /// False while the screen is locked, asleep or switched to another user.
+    private static var screenIsVisible: Bool {
+        if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
+            if session["CGSSessionScreenIsLocked"] as? Bool == true { return false }
+            if let onConsole = session["kCGSSessionOnConsoleKey"] as? Bool, !onConsole { return false }
+        }
+        return CGDisplayIsAsleep(CGMainDisplayID()) == 0
     }
 }
 
@@ -149,8 +239,11 @@ final class HeartBurst {
     private var window: OverlayWindow?
     private var closeTimer: Timer?
 
-    func show(from name: String, hidden: Bool) {
+    /// `count` > 1 for several caught up at once; `sent` labels a twinkle that waited to be seen.
+    func show(from name: String, count: Int = 1, sent: Date? = nil, hidden: Bool) {
         close()
+        let missed = sent != nil
+        let showFor: Double = missed ? 7 : 4.2
         guard let screen = NSScreen.screens.first else { return }
         let height: CGFloat = 320
         let frame = CGRect(x: screen.frame.minX, y: screen.frame.maxY - height,
@@ -167,7 +260,7 @@ final class HeartBurst {
         let top = height - screen.menuBarHeight
 
         // Hearts drift down from the menu bar and fade.
-        for _ in 0..<30 {
+        for _ in 0..<min(60, 30 + 8 * (count - 1)) {
             let heart = CALayer()
             heart.contents = SnowArt.shared.hearts.randomElement()
             heart.contentsScale = scale
@@ -199,21 +292,38 @@ final class HeartBurst {
 
         // The message, on a rosy pill so it reads on light and dark backgrounds alike.
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let message = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
+        let message: String
+        if count > 1 {
+            message = trimmed.isEmpty ? "\(count) twinkles for you ♥" : "\(count) twinkles from \(trimmed) ♥"
+        } else {
+            message = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
+        }
+        var detail: String?
+        if let sent {
+            let ago = RelativeDateTimeFormatter().localizedString(for: min(sent, Date()), relativeTo: Date())
+            detail = count > 1 ? "While you were away · the latest \(ago)" : "Sent \(ago)"
+        }
+
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
+        let detailFont = NSFont.systemFont(ofSize: 13, weight: .medium)
         let textSize = (message as NSString).size(withAttributes: [.font: font])
-        let pillSize = CGSize(width: min(frame.width - 40, ceil(textSize.width) + 48), height: ceil(textSize.height) + 20)
+        let detailSize = detail.map { ($0 as NSString).size(withAttributes: [.font: detailFont]) } ?? .zero
+        let titleHeight = ceil(textSize.height)
+        let detailHeight = detail == nil ? 0 : ceil(detailSize.height)
+        let gap: CGFloat = detail == nil ? 0 : 1
+        let pillSize = CGSize(width: min(frame.width - 40, ceil(max(textSize.width, detailSize.width)) + 48),
+                              height: titleHeight + gap + detailHeight + 20)
         let pillRect = CGRect(origin: .zero, size: pillSize)
+        let corner = min(pillSize.height / 2, 24)
 
         let pill = CALayer()
         pill.bounds = pillRect
-        pill.position = CGPoint(x: frame.width / 2, y: top - 78)
+        pill.position = CGPoint(x: frame.width / 2, y: top - 74 - pillSize.height / 2 + 22)
         pill.shadowColor = NSColor.black.cgColor
         pill.shadowOpacity = 0.3
         pill.shadowRadius = 10
         pill.shadowOffset = CGSize(width: 0, height: -3)
-        pill.shadowPath = CGPath(roundedRect: pillRect, cornerWidth: pillSize.height / 2,
-                                 cornerHeight: pillSize.height / 2, transform: nil)
+        pill.shadowPath = CGPath(roundedRect: pillRect, cornerWidth: corner, cornerHeight: corner, transform: nil)
         pill.opacity = 0
 
         let fill = CAGradientLayer()
@@ -222,33 +332,39 @@ final class HeartBurst {
                        (NSColor(hex: "#D3195A") ?? .systemPink).cgColor]
         fill.startPoint = CGPoint(x: 0.5, y: 1)
         fill.endPoint = CGPoint(x: 0.5, y: 0)
-        fill.cornerRadius = pillSize.height / 2
+        fill.cornerRadius = corner
         fill.masksToBounds = true
         fill.borderWidth = 1
         fill.borderColor = NSColor.white.withAlphaComponent(0.35).cgColor
         pill.addSublayer(fill)
 
-        let label = CATextLayer()
-        label.string = message
-        label.font = font
-        label.fontSize = font.pointSize
-        label.alignmentMode = .center
-        label.truncationMode = .end
-        label.foregroundColor = NSColor.white.cgColor
-        label.shadowColor = NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1).cgColor
-        label.shadowOpacity = 0.5
-        label.shadowRadius = 1.5
-        label.shadowOffset = CGSize(width: 0, height: -1)
-        label.contentsScale = scale
-        label.frame = CGRect(x: 16, y: (pillSize.height - ceil(textSize.height)) / 2,
-                             width: pillSize.width - 32, height: ceil(textSize.height))
-        pill.addSublayer(label)
+        func line(_ text: String, font: NSFont, alpha: CGFloat, y: CGFloat, height: CGFloat) {
+            let label = CATextLayer()
+            label.string = text
+            label.font = font
+            label.fontSize = font.pointSize
+            label.alignmentMode = .center
+            label.truncationMode = .end
+            label.foregroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
+            label.shadowColor = NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1).cgColor
+            label.shadowOpacity = 0.5
+            label.shadowRadius = 1.5
+            label.shadowOffset = CGSize(width: 0, height: -1)
+            label.contentsScale = scale
+            label.frame = CGRect(x: 16, y: y, width: pillSize.width - 32, height: height)
+            pill.addSublayer(label)
+        }
+        // Layer coordinates run upwards, so the detail line sits at the bottom.
+        if let detail {
+            line(detail, font: detailFont, alpha: 0.9, y: 10, height: detailHeight)
+        }
+        line(message, font: font, alpha: 1, y: 10 + detailHeight + gap, height: titleHeight)
         root.addSublayer(pill)
 
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
-        fade.keyTimes = [0, 0.1, 0.8, 1]
-        fade.duration = 4.2
+        fade.keyTimes = [0, NSNumber(value: 0.4 / showFor), NSNumber(value: 1 - 0.8 / showFor), 1]
+        fade.duration = showFor
         let pop = CABasicAnimation(keyPath: "transform.scale")
         pop.fromValue = 0.8
         pop.toValue = 1
@@ -259,7 +375,7 @@ final class HeartBurst {
 
         w.orderFrontRegardless()
         window = w
-        closeTimer = Timer.scheduledTimer(timeInterval: 5, target: self, selector: #selector(closeNow),
+        closeTimer = Timer.scheduledTimer(timeInterval: showFor + 0.8, target: self, selector: #selector(closeNow),
                                           userInfo: nil, repeats: false)
     }
 

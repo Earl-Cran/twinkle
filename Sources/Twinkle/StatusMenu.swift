@@ -91,6 +91,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
 
         let lightsItem = toggle("Lights", on: settings.menuBarEnabled, #selector(toggleLights))
+        lightsItem.image = symbol("lightbulb")
         if prefs.hotKeys {
             lightsItem.keyEquivalent = "l"
             lightsItem.keyEquivalentModifierMask = [.control, .option]
@@ -100,6 +101,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(note(scheduleNote, symbol: "moon.zzz"))
         }
         let effectItem = toggle(theme.particles.menuTitle, on: settings.snowEnabled, #selector(toggleEffect))
+        effectItem.image = symbol(Self.symbolName(for: theme.particles))
         if prefs.hotKeys {
             effectItem.keyEquivalent = "s"
             effectItem.keyEquivalentModifierMask = [.control, .option]
@@ -110,6 +112,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        menu.addItem(NSMenuItem.sectionHeader(title: "Style"))
 
         let themes = NSMenu()
         for t in Theme.allCases {
@@ -126,6 +129,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         themes.addItem(auto)
         let themeItem = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
         themeItem.submenu = themes
+        themeItem.image = symbol("paintpalette")
         menu.addItem(themeItem)
 
         let patterns = NSMenu()
@@ -138,6 +142,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         let patternItem = NSMenuItem(title: "Pattern", action: nil, keyEquivalent: "")
         patternItem.submenu = patterns
+        patternItem.image = symbol("waveform.path")
         menu.addItem(patternItem)
 
         let palettes = NSMenu()
@@ -151,6 +156,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         let paletteItem = NSMenuItem(title: "Colours", action: nil, keyEquivalent: "")
         paletteItem.submenu = palettes
+        paletteItem.image = symbol("swatchpalette")
         menu.addItem(paletteItem)
 
         let bulbs = NSMenu()
@@ -163,6 +169,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         }
         let bulbItem = NSMenuItem(title: "Bulbs", action: nil, keyEquivalent: "")
         bulbItem.submenu = bulbs
+        bulbItem.image = symbol("lightbulb.2")
         menu.addItem(bulbItem)
 
         menu.addItem(.separator())
@@ -177,14 +184,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         let midnight = NSMenuItem(title: "Preview the New Year Show", action: #selector(previewNewYear), keyEquivalent: "")
         midnight.target = self
+        midnight.image = symbol("fireworks")
         if Calendar.current.component(.month, from: Date()) == 12 { menu.addItem(midnight) }
 
         let prefsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         prefsItem.target = self
+        prefsItem.image = symbol("gearshape")
         menu.addItem(prefsItem)
 
         let quit = NSMenuItem(title: "Quit Twinkle", action: #selector(quit), keyEquivalent: "q")
         quit.target = self
+        quit.image = symbol("power")
         menu.addItem(quit)
     }
 
@@ -202,6 +212,20 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         i.target = self
         i.state = on ? .on : .off
         return i
+    }
+
+    /// Menu icons, as macOS 26 menus use them.
+    private func symbol(_ name: String) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    }
+
+    private static func symbolName(for kind: ParticleKind) -> String {
+        switch kind {
+        case .snow: return "snowflake"
+        case .leaves: return "leaf"
+        case .hearts: return "heart"
+        case .fireworks: return "sparkles"
+        }
     }
 
     private func note(_ title: String, symbol: String) -> NSMenuItem {

@@ -34,14 +34,14 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Christmas countdown** in the menu.
 - **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**.
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
-- **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent.
+- **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent.
 - **Automation through `twinkle://` links**, e.g. `twinkle://snow/toggle` or `twinkle://theme/halloween` from the Shortcuts app.
 
 ## How new versions get published
 
 Every change is built on a GitHub Mac by `.github/workflows/release.yml`, for both Apple silicon and Intel.
 
-- **Test versions** come from the `beta` branch. Each push becomes a GitHub pre-release numbered `<VERSION>.<build>`, e.g. `1.2.1.57`. Only copies with **Get test versions first** switched on (Settings › General › Updates, off by default) pick these up. Switching it off goes back to the latest normal version.
+- **Test versions** come from the `beta` branch. Each push becomes a GitHub pre-release numbered `<VERSION>.<build>`, e.g. `1.2.1.57`. Only copies with **Get test versions first** switched on (Settings › Updates, off by default) pick these up. Switching it off goes back to the latest normal version.
 - **Normal versions** come from `main`. When the number in `VERSION` is new, the workflow publishes `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a release. Every copy offers the update within a few hours, or straight away with **Check Now**.
 - **Release notes** live in `WHATSNEW.md`. Rewrite its bullet points before bumping `VERSION`: they go into `latest.json`, the release and the app, and appear in the update pop-up. Test versions show the latest commit's summary instead.
 

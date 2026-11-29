@@ -2,9 +2,5 @@
 
 These notes appear in the pop-up when this version is ready to install. Keep each one to a sentence or two.
 
-- **Snow that looks like snow.** It settles on your windows in soft, shaded mounds and slides off smoothly when you move a window.
-- **Breezy flakes.** Snow drifts on the wind, swirls around your pointer, and now and then a clump tumbles down and bursts into powder.
-- **A proper New Year's Eve.** At midnight a dozen rockets go up at once, followed by rings, golden willows, glitter and a grand finale.
-- **Easier-to-read twinkles.** When a twinkle arrives, the message now sits on a rosy label you can read on any background.
-- **Simpler lights.** The lights now hang only from the top of the screen. The string along the top of windows has gone.
-- **What's new, up front.** Updates now tell you what's changed before they install.
+- **Twinkles wait for you.** If your Mac is off, asleep or locked when a twinkle is sent, it now waits up to 12 hours and appears when you're back, saying when it was sent.
+- **Liquid Glass.** On macOS 26, Settings has a sidebar like System Settings, with glass buttons, and the menu has icons.

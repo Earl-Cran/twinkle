@@ -86,8 +86,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func twinkleArrived(_ note: Notification) {
         let name = note.object as? String ?? ""
+        let count = note.userInfo?["count"] as? Int ?? 1
+        let sent = note.userInfo?["sent"] as? Date
         menuBarLights.heartbeat()
-        heartBurst.show(from: name, hidden: settings.prefs.hideFromCapture)
+        heartBurst.show(from: name, count: count, sent: sent, hidden: settings.prefs.hideFromCapture)
     }
 
     @objc private func screensChanged() {

@@ -114,14 +114,17 @@ struct WhatsNewView: View {
                 Spacer()
                 if model.kind == .available {
                     Button("Later") { model.onClose?() }
+                        .glassButton()
                         .keyboardShortcut(.cancelAction)
                         .disabled(model.installing)
                     Button("Update Now") { model.onUpdate?() }
+                        .glassButton(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         .tint(berry)
                         .disabled(model.installing)
                 } else {
                     Button("Lovely") { model.onClose?() }
+                        .glassButton(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         .tint(berry)
                 }

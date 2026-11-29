@@ -2,31 +2,83 @@ import AppKit
 import SwiftUI
 
 /// Hosts the SwiftUI settings in a plain AppKit window (the app has no SwiftUI `App`).
+/// On macOS 26 and later the sidebar, toolbar and buttons use Liquid Glass.
 @MainActor
 final class SettingsWindowController {
     private let settings: AppSettings
+    private let navigation = SettingsNavigation()
     private var window: NSWindow?
 
     init(settings: AppSettings) {
         self.settings = settings
     }
 
-    func show() {
+    func show(_ pane: SettingsPane? = nil) {
+        if let pane { navigation.pane = pane }
         if window == nil {
             let root = SettingsView(settings: settings, status: SystemStatus.shared, conditions: Conditions.shared,
-                                    updater: Updater.shared, link: TwinkleLink.shared)
+                                    updater: Updater.shared, link: TwinkleLink.shared, navigation: navigation)
             let host = NSHostingController(rootView: root)
+            host.sceneBridgingOptions = [.toolbars, .title]
             let w = NSWindow(contentViewController: host)
             w.title = "Twinkle Settings"
-            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 500, height: 640))
+            w.setContentSize(NSSize(width: 720, height: 600))
             w.center()
             window = w
         }
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
     }
+}
+
+/// The settings panes, listed in the sidebar.
+enum SettingsPane: String, CaseIterable, Identifiable {
+    case lights, effects, schedule, twinkles, general, updates
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .lights: return "Lights"
+        case .effects: return "Effects"
+        case .schedule: return "Schedule"
+        case .twinkles: return "Send a Twinkle"
+        case .general: return "General"
+        case .updates: return "Updates"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .lights: return "lightbulb.fill"
+        case .effects: return "snowflake"
+        case .schedule: return "clock.fill"
+        case .twinkles: return "heart.fill"
+        case .general: return "gearshape.fill"
+        case .updates: return "arrow.down.circle.fill"
+        }
+    }
+
+    /// The colour of the icon's tile, as in System Settings.
+    var tint: Color {
+        switch self {
+        case .lights: return Color(red: 0.98, green: 0.66, blue: 0.10)
+        case .effects: return Color(red: 0.25, green: 0.62, blue: 0.98)
+        case .schedule: return Color(red: 0.55, green: 0.40, blue: 0.95)
+        case .twinkles: return Color(red: 0.93, green: 0.22, blue: 0.45)
+        case .general: return Color(white: 0.55)
+        case .updates: return Color(red: 0.20, green: 0.72, blue: 0.45)
+        }
+    }
+}
+
+/// Which pane is showing. (An ObservableObject rather than @State; see the note below.)
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published var pane: SettingsPane? = .lights
 }
 
 // Note: no @State anywhere. With only the Command Line Tools installed (no full Xcode),
@@ -37,19 +89,67 @@ struct SettingsView: View {
     @ObservedObject var conditions: Conditions
     @ObservedObject var updater: Updater
     @ObservedObject var link: TwinkleLink
+    @ObservedObject var navigation: SettingsNavigation
 
     var body: some View {
-        TabView {
-            LightsTab(settings: settings)
-                .tabItem { Label("Lights", systemImage: "menubar.rectangle") }
-            EffectsTab(settings: settings, conditions: conditions)
-                .tabItem { Label("Effects", systemImage: "snowflake") }
-            ScheduleTab(settings: settings, conditions: conditions)
-                .tabItem { Label("Schedule", systemImage: "clock") }
-            GeneralTab(settings: settings, status: status, conditions: conditions, updater: updater, link: link)
-                .tabItem { Label("General", systemImage: "gearshape") }
+        NavigationSplitView {
+            List(selection: $navigation.pane) {
+                ForEach(SettingsPane.allCases) { pane in
+                    Label {
+                        Text(pane.title)
+                    } icon: {
+                        Image(systemName: pane.symbol)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 22, height: 22)
+                            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(pane.tint.gradient))
+                    }
+                    .tag(pane)
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 240)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            detail(navigation.pane ?? .lights)
+                .navigationTitle((navigation.pane ?? .lights).title)
         }
-        .frame(width: 500, height: 640)
+        .frame(width: 720, height: 600)
+    }
+
+    @ViewBuilder
+    private func detail(_ pane: SettingsPane) -> some View {
+        switch pane {
+        case .lights:
+            LightsTab(settings: settings)
+        case .effects:
+            EffectsTab(settings: settings, conditions: conditions)
+        case .schedule:
+            ScheduleTab(settings: settings, conditions: conditions)
+        case .twinkles:
+            GeneralTab(part: .twinkles, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
+        case .general:
+            GeneralTab(part: .general, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
+        case .updates:
+            GeneralTab(part: .updates, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
+        }
+    }
+}
+
+extension View {
+    /// Liquid Glass buttons on macOS 26 and later, the usual bordered look before that.
+    @ViewBuilder
+    func glassButton(prominent: Bool = false) -> some View {
+        if #available(macOS 26.0, *) {
+            if prominent {
+                buttonStyle(.glassProminent)
+            } else {
+                buttonStyle(.glass)
+            }
+        } else if prominent {
+            buttonStyle(.borderedProminent)
+        } else {
+            buttonStyle(.bordered)
+        }
     }
 }
 
@@ -100,6 +200,7 @@ private struct LightsTab: View {
 
             Section {
                 Button("Restore Light Defaults") { settings.menuBar = .menuBarDefault }
+                    .glassButton()
             }
         }
         .formStyle(.grouped)
@@ -223,7 +324,7 @@ private struct EffectsTab: View {
                 Toggle("Snow when it's snowing outside", isOn: $settings.prefs.snowFollowsWeather)
                     .disabled(settings.prefs.place == nil)
                 if settings.prefs.place == nil {
-                    Text("Add your town in the General tab first.")
+                    Text("Add your town in General first.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 } else if !conditions.weatherSummary.isEmpty {
@@ -239,6 +340,7 @@ private struct EffectsTab: View {
 
             Section {
                 Button("Restore Effect Defaults") { settings.snow = SnowStyle() }
+                    .glassButton()
             }
         }
         .formStyle(.grouped)
@@ -275,7 +377,7 @@ private struct ScheduleTab: View {
                 .disabled(!settings.prefs.scheduleEvenings)
             } footer: {
                 Text(settings.prefs.place == nil && settings.prefs.eveningStart == -1
-                     ? "Add your town in the General tab for real sunset times. Until then, sunset counts as 16:00."
+                     ? "Add your town in General for real sunset times. Until then, sunset counts as 16:00."
                      : "")
                     .foregroundStyle(.secondary)
             }
@@ -295,6 +397,9 @@ private struct ScheduleTab: View {
 // MARK: - General
 
 private struct GeneralTab: View {
+    /// General is split across three panes in the sidebar.
+    enum Part { case general, twinkles, updates }
+    let part: Part
     @ObservedObject var settings: AppSettings
     @ObservedObject var status: SystemStatus
     @ObservedObject var conditions: Conditions
@@ -303,33 +408,125 @@ private struct GeneralTab: View {
 
     var body: some View {
         Form {
-            Section {
-                HStack {
-                    TextField("Town or city", text: $conditions.locationQuery)
-                        .onSubmit { conditions.findLocation() }
-                    Button("Find") { conditions.findLocation() }
-                }
-                if !conditions.locationStatus.isEmpty {
-                    Text(conditions.locationStatus)
-                        .font(.callout)
+            if part == .general {
+                Section {
+                    HStack {
+                        TextField("Town or city", text: $conditions.locationQuery)
+                            .onSubmit { conditions.findLocation() }
+                        Button("Find") { conditions.findLocation() }
+                            .glassButton()
+                    }
+                    if !conditions.locationStatus.isEmpty {
+                        Text(conditions.locationStatus)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Your town")
+                } footer: {
+                    Text("Used for sunset times and real snow. Only the town is sent to Open-Meteo, a free weather service. Clear the box and press Find to forget it.")
                         .foregroundStyle(.secondary)
                 }
-            } header: {
-                Text("Your town")
-            } footer: {
-                Text("Used for sunset times and real snow. Only the town is sent to Open-Meteo, a free weather service. Clear the box and press Find to forget it.")
-                    .foregroundStyle(.secondary)
             }
 
-            Section {
-                TextField("Your name", text: $settings.prefs.senderName)
-                if let code = settings.prefs.twinkleCode {
-                    LabeledContent("Pairing code") {
+            if part == .twinkles {
+                Section {
+                    TextField("Your name", text: $settings.prefs.senderName)
+                    if let code = settings.prefs.twinkleCode {
+                        LabeledContent("Pairing code") {
+                            HStack {
+                                Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                                Button {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString(code, forType: .string)
+                                } label: {
+                                    Image(systemName: "doc.on.doc")
+                                }
+                                .buttonStyle(.borderless)
+                                .help("Copy")
+                            }
+                        }
                         HStack {
-                            Text(code).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                            Button("Send a Twinkle ♥") { link.send(name: settings.prefs.senderName) }
+                                .glassButton(prominent: true)
+                            Button("Preview") {
+                                // Hold Option to see twinkles that waited while the Mac was off.
+                                let away = NSEvent.modifierFlags.contains(.option)
+                                NotificationCenter.default.post(
+                                    name: .twinkleReceived, object: settings.prefs.senderName,
+                                    userInfo: away ? ["count": 3, "sent": Date().addingTimeInterval(-2 * 3600)] : nil)
+                            }
+                            .glassButton()
+                            .help("See what a twinkle looks like when it arrives, on this Mac only. Hold Option to see twinkles that waited while the Mac was off.")
+                            Spacer()
+                            Button("Unpair") { settings.prefs.twinkleCode = nil }
+                                .glassButton()
+                        }
+                    } else {
+                        Button("Create a Pairing Code") { settings.prefs.twinkleCode = TwinkleLink.newCode() }
+                            .glassButton(prominent: true)
+                        HStack {
+                            TextField("Or type the code from the other Mac", text: $link.codeEntry)
+                                .onSubmit { pair() }
+                            Button("Pair") { pair() }
+                                .glassButton()
+                        }
+                    }
+                    if !link.status.isEmpty {
+                        Text(link.status)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Send a twinkle")
+                } footer: {
+                    Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. If the other Mac is off, asleep or locked, the twinkle waits for up to 12 hours and appears as soon as someone's there to see it. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            if part == .general {
+                Section {
+                    Toggle("Countdown and fireworks at midnight on New Year's Eve", isOn: $settings.prefs.newYearShow)
+                    Button("Preview the Midnight Show") {
+                        NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
+                    }
+                    .glassButton()
+                } header: {
+                    Text("New Year's Eve")
+                } footer: {
+                    Text("From 23:59:50: a ten-second countdown, then a full fireworks show for about a minute and a half, ending in a grand finale.")
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Toggle("Keyboard shortcuts", isOn: $settings.prefs.hotKeys)
+                    Text("⌃⌥L switches the lights on and off. ⌃⌥S does the same for snow (or the theme's effect). They work from any app.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    Toggle("Christmas countdown in the menu", isOn: $settings.prefs.showCountdown)
+                    Toggle("Hide from screen sharing and screenshots", isOn: $settings.prefs.hideFromCapture)
+                    Toggle("Save energy on battery", isOn: $settings.prefs.energySaver)
+                    Toggle("Open Twinkle when you log in", isOn: Binding(
+                        get: { status.launchAtLogin },
+                        set: { status.setLaunchAtLogin($0) }
+                    ))
+                } footer: {
+                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode.")
+                        .foregroundStyle(.secondary)
+                }
+
+                Section {
+                    Text("Every setting can be changed with a link, so you can automate Twinkle with the Shortcuts app (use the “Open URLs” action) or a calendar alert.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    ForEach(URLCommands.examples, id: \.self) { example in
+                        HStack {
+                            Text(example).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            Spacer()
                             Button {
                                 NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString(code, forType: .string)
+                                NSPasteboard.general.setString(example, forType: .string)
                             } label: {
                                 Image(systemName: "doc.on.doc")
                             }
@@ -337,116 +534,47 @@ private struct GeneralTab: View {
                             .help("Copy")
                         }
                     }
-                    HStack {
-                        Button("Send a Twinkle ♥") { link.send(name: settings.prefs.senderName) }
-                        Button("Preview") {
-                            NotificationCenter.default.post(name: .twinkleReceived, object: settings.prefs.senderName)
+                } header: {
+                    Text("Shortcuts & automation")
+                }
+            }
+
+            if part == .updates {
+                Section {
+                    Toggle("Check for updates automatically", isOn: $settings.prefs.autoUpdate)
+                    Toggle("Get test versions first", isOn: Binding(
+                        get: { settings.prefs.betaUpdates },
+                        set: { on in
+                            settings.prefs.betaUpdates = on
+                            updater.checkNow()
                         }
-                        .help("See what a twinkle looks like when it arrives, on this Mac only")
-                        Spacer()
-                        Button("Unpair") { settings.prefs.twinkleCode = nil }
-                    }
-                } else {
-                    Button("Create a Pairing Code") { settings.prefs.twinkleCode = TwinkleLink.newCode() }
+                    ))
                     HStack {
-                        TextField("Or type the code from the other Mac", text: $link.codeEntry)
-                            .onSubmit { pair() }
-                        Button("Pair") { pair() }
-                    }
-                }
-                if !link.status.isEmpty {
-                    Text(link.status)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("Send a twinkle")
-            } footer: {
-                Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                Toggle("Countdown and fireworks at midnight on New Year's Eve", isOn: $settings.prefs.newYearShow)
-                Button("Preview the Midnight Show") {
-                    NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
-                }
-            } header: {
-                Text("New Year's Eve")
-            } footer: {
-                Text("From 23:59:50: a ten-second countdown, then a full fireworks show for about a minute and a half, ending in a grand finale.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                Toggle("Keyboard shortcuts", isOn: $settings.prefs.hotKeys)
-                Text("⌃⌥L switches the lights on and off. ⌃⌥S does the same for snow (or the theme's effect). They work from any app.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Toggle("Christmas countdown in the menu", isOn: $settings.prefs.showCountdown)
-                Toggle("Hide from screen sharing and screenshots", isOn: $settings.prefs.hideFromCapture)
-                Toggle("Save energy on battery", isOn: $settings.prefs.energySaver)
-                Toggle("Open Twinkle when you log in", isOn: Binding(
-                    get: { status.launchAtLogin },
-                    set: { status.setLaunchAtLogin($0) }
-                ))
-            } footer: {
-                Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                Text("Every setting can be changed with a link, so you can automate Twinkle with the Shortcuts app (use the “Open URLs” action) or a calendar alert.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                ForEach(URLCommands.examples, id: \.self) { example in
-                    HStack {
-                        Text(example).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                        Text("Version \(updater.currentVersion)")
+                            .foregroundStyle(.secondary)
                         Spacer()
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(example, forType: .string)
-                        } label: {
-                            Image(systemName: "doc.on.doc")
-                        }
-                        .buttonStyle(.borderless)
-                        .help("Copy")
+                        Button("Check Now") { updater.checkNow() }
+                            .glassButton()
+                            .disabled(updater.busy)
                     }
-                }
-            } header: {
-                Text("Shortcuts & automation")
-            }
-
-            Section {
-                Toggle("Check for updates automatically", isOn: $settings.prefs.autoUpdate)
-                Toggle("Get test versions first", isOn: Binding(
-                    get: { settings.prefs.betaUpdates },
-                    set: { on in
-                        settings.prefs.betaUpdates = on
-                        updater.checkNow()
+                    if !updater.status.isEmpty {
+                        Text(updater.status)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
-                ))
-                HStack {
-                    Text("Version \(updater.currentVersion)")
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Check Now") { updater.checkNow() }
-                        .disabled(updater.busy)
-                }
-                if !updater.status.isEmpty {
-                    Text(updater.status)
-                        .font(.callout)
+                } header: {
+                    Text("Updates")
+                } footer: {
+                    Text("Twinkle checks for a new version a few times a day and shows you what's new. Click Update Now and it installs the update and restarts itself. Test versions are new features still being tried out. Switch them off to go back to the latest normal version.")
                         .foregroundStyle(.secondary)
                 }
-            } header: {
-                Text("Updates")
-            } footer: {
-                Text("Twinkle checks for a new version a few times a day and shows you what's new. Click Update Now and it installs the update and restarts itself. Test versions are new features still being tried out. Switch them off to go back to the latest normal version.")
-                    .foregroundStyle(.secondary)
             }
 
-            Section {
-                Button("Quit Twinkle") { NSApp.terminate(nil) }
+            if part == .general {
+                Section {
+                    Button("Quit Twinkle") { NSApp.terminate(nil) }
+                        .glassButton()
+                }
             }
         }
         .formStyle(.grouped)
