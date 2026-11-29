@@ -242,7 +242,7 @@ final class Updater: NSObject, ObservableObject {
 
     /// Test versions: GitHub pre-releases built from the beta branch, e.g. 1.2.1.57.
     private static func testVersions(repo: String) async throws -> [Offer] {
-        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=20") else { return [] }
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=100") else { return [] }
         var request = URLRequest(url: url)
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Twinkle", forHTTPHeaderField: "User-Agent")
