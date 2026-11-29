@@ -4,6 +4,16 @@ Festive lights for the Mac menu bar, with snow that settles on your windows, a v
 
 ## Install
 
+The quickest way: open **Terminal** (in Applications › Utilities), paste this line and press Return.
+
+```
+curl -fsSL https://raw.githubusercontent.com/Earl-Cran/twinkle/main/install.sh | bash
+```
+
+It downloads the latest Twinkle, checks it, puts it in your Applications folder and opens it, with no security warning to click through. Running it again reinstalls the latest version. You can read exactly what it does in [`install.sh`](install.sh).
+
+Or install it by hand:
+
 1. Download the latest version, **[Twinkle 1.4.1](https://github.com/Earl-Cran/twinkle/raw/main/downloads/Twinkle-1.4.1.zip)**, and unzip it.
 2. Drag **Twinkle** into your Applications folder and open it.
 3. macOS will block it the first time, because it isn't from the App Store or a registered developer. Go to **System Settings › Privacy & Security** and click **Open Anyway**.
