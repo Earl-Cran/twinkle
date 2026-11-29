@@ -370,7 +370,7 @@ private struct GeneralTab: View {
             } header: {
                 Text("New Year's Eve")
             } footer: {
-                Text("From 23:59:50: a ten-second countdown, then fireworks over everything for about a minute.")
+                Text("From 23:59:50: a ten-second countdown, then a full fireworks show for about a minute and a half, ending in a grand finale.")
                     .foregroundStyle(.secondary)
             }
 

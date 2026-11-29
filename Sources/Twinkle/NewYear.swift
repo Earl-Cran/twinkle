@@ -1,7 +1,8 @@
 import AppKit
 import QuartzCore
 
-/// At 23:59:50 on 31 December: a ten-second countdown, then "Happy New Year!" and a big fireworks show.
+/// At 23:59:50 on 31 December: a ten-second countdown, then "Happy New Year!" and a full fireworks show:
+/// an opening salvo at midnight, a minute and a half of volleys, then a finale.
 @MainActor
 final class NewYearShow: NSObject {
     private var timer: Timer?
@@ -19,7 +20,7 @@ final class NewYearShow: NSObject {
 
     /// A shorter version, to see what it looks like.
     func preview() {
-        play(countdownFrom: 5, showLength: 25)
+        play(countdownFrom: 5, showLength: 30)
     }
 
     private func schedule() {
@@ -47,7 +48,7 @@ final class NewYearShow: NSObject {
         timer = nil
         // If the Mac was asleep and the timer fired late, don't start a countdown in the middle of January.
         if let due = scheduledFor, Date().timeIntervalSince(due) < 60 {
-            play(countdownFrom: 10, showLength: 75)
+            play(countdownFrom: 10, showLength: 90)
         }
         schedule()   // next year
     }
@@ -85,6 +86,7 @@ final class NewYearOverlay {
     private var shownNumber = Int.max
     private var greeted = false
     private var stopped = false
+    private var stoppedAt = 0.0
     private var finished = false
 
     init(screen: NSScreen, countdown: Int, showLength: Double, year: Int) {
@@ -101,8 +103,12 @@ final class NewYearOverlay {
         style.amount = 2          // a busy sky
         style.flakeSize = 1.4
         style.speed = 1.1
-        let colours = (Palette.champagne.hexes + Palette.classic.hexes).compactMap { NSColor(hex: $0) }
-        fireworks = FireworksField(size: size, style: style, colors: colours, scale: scale)
+        var hexes: [String] = []
+        for h in Palette.champagne.hexes + Palette.classic.hexes + Palette.retro.hexes where !hexes.contains(h) {
+            hexes.append(h)
+        }
+        fireworks = FireworksField(size: size, style: style, colors: hexes.compactMap { NSColor(hex: $0) },
+                                   scale: scale, mode: .show)
         fireworks.isStopping = true   // nothing launches until midnight
 
         let root = view.layer
@@ -147,7 +153,7 @@ final class NewYearOverlay {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         if remaining > 0 {
-            dimmer.opacity = Float(min(0.25, t * 0.1))
+            dimmer.opacity = Float(min(0.3, t * 0.1))
             if remaining != shownNumber {
                 shownNumber = remaining
                 number.string = String(remaining)
@@ -162,16 +168,25 @@ final class NewYearOverlay {
             pop(greeting, from: 0.4)
             pop(yearText, from: 0.4)
             fireworks.isStopping = false
+            fireworks.openingSalvo()
         } else {
             let after = t - Double(countdown)
             if after > 9 {
                 let fade = Float(max(0, 1 - (after - 9) / 3))
                 greeting.opacity = fade
                 yearText.opacity = fade
-                dimmer.opacity = 0.25 * fade
+            }
+            // The sky stays a little darker while the show is on, so the fireworks glow.
+            if stopped {
+                dimmer.opacity = 0.3 * Float(max(0, 1 - (after - stoppedAt - 2) / 4))
+            }
+            if after > showLength - min(15, showLength * 0.25) {
+                fireworks.finale = true
             }
             if after > showLength && !stopped {
                 stopped = true
+                stoppedAt = after
+                fireworks.grandFinale()
                 fireworks.isStopping = true
             }
         }

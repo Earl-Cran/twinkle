@@ -26,7 +26,7 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
 - **Real weather:** add your town and it snows on screen whenever it's snowing outside.
-- **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!" and fireworks.
+- **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!", an opening salvo and a minute and a half of fireworks (rings, willows, glitter, crossettes and more), ending in a grand finale.
 - **Northern lights:** a soft aurora shimmers along the top of the screen after sunset, glowing through the menu bar.
 
 **Everyday**
