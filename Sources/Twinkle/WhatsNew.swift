@@ -27,7 +27,7 @@ enum ReleaseNotes {
 /// What the pop-up shows: a new version waiting to be installed, or one that just was.
 @MainActor
 final class WhatsNewModel: ObservableObject {
-    enum Kind { case available, installed }
+    enum Kind { case available, installed, upToDate, offline }
 
     let kind: Kind
     let version: String
@@ -50,6 +50,8 @@ final class WhatsNewModel: ObservableObject {
         switch kind {
         case .available: return isTest ? "A new test version is ready" : "A new version of Twinkle is ready"
         case .installed: return "Twinkle has been updated"
+        case .upToDate: return "You're up to date"
+        case .offline: return "Couldn't check for updates"
         }
     }
 
@@ -58,6 +60,8 @@ final class WhatsNewModel: ObservableObject {
         switch kind {
         case .available: return "Update to \(name). It only takes a moment."
         case .installed: return "You're now on \(name)."
+        case .upToDate: return "You have \(name), the newest version."
+        case .offline: return "Check your internet connection and try again."
         }
     }
 }
@@ -123,7 +127,7 @@ struct WhatsNewView: View {
                         .tint(berry)
                         .disabled(model.installing)
                 } else {
-                    Button("Lovely") { model.onClose?() }
+                    Button(model.kind == .installed ? "Lovely" : "OK") { model.onClose?() }
                         .glassButton(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         .tint(berry)

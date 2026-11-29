@@ -55,14 +55,16 @@ final class Updater: NSObject, ObservableObject {
         Task { await self.check(userInitiated: false) }
     }
 
-    func checkNow() {
-        Task { await self.check(userInitiated: true) }
+    /// `report` shows a pop-up even when there's nothing new (for the menu's "Check for Updates…").
+    func checkNow(report: Bool = false) {
+        Task { await self.check(userInitiated: true, report: report) }
     }
 
-    private func check(userInitiated: Bool) async {
+    private func check(userInitiated: Bool, report: Bool = false) async {
         guard !busy else { return }
         guard let repo else {
             if userInitiated { status = "Updates aren't set up for this copy." }
+            if report { tell(.offline) }
             return
         }
         busy = true
@@ -91,6 +93,7 @@ final class Updater: NSObject, ObservableObject {
             guard let found = best, Self.isVersion(found.version, newerThan: currentVersion) else {
                 pending = nil
                 status = "Twinkle \(currentVersion) is up to date."
+                if report { tell(.upToDate) }
                 return
             }
             pending = found
@@ -103,7 +106,12 @@ final class Updater: NSObject, ObservableObject {
             }
         } catch {
             status = userInitiated ? "Couldn't check for updates. Check your internet connection." : ""
+            if report { tell(.offline) }
         }
+    }
+
+    private func tell(_ kind: WhatsNewModel.Kind) {
+        WhatsNewWindow.shared.show(WhatsNewModel(kind: kind, version: currentVersion, notes: []))
     }
 
     // MARK: What's new

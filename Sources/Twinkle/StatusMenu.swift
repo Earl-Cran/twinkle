@@ -187,6 +187,14 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         midnight.image = symbol("fireworks")
         if Calendar.current.component(.month, from: Date()) == 12 { menu.addItem(midnight) }
 
+        let updates = Updater.shared
+        let checkItem = NSMenuItem(title: updates.busy ? "Checking for Updates…" : "Check for Updates…",
+                                   action: #selector(checkForUpdates), keyEquivalent: "")
+        checkItem.target = self
+        checkItem.isEnabled = !updates.busy
+        checkItem.image = symbol("arrow.triangle.2.circlepath")
+        menu.addItem(checkItem)
+
         let prefsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         prefsItem.target = self
         prefsItem.image = symbol("gearshape")
@@ -243,6 +251,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     }
     @objc private func showSettings() { openSettings() }
     @objc private func showUpdate() { Updater.shared.offer() }
+    @objc private func checkForUpdates() { Updater.shared.checkNow(report: true) }
     @objc private func sendTwinkle() {
         TwinkleLink.shared.send(name: settings.prefs.senderName)
     }
