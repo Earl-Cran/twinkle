@@ -197,27 +197,65 @@ final class HeartBurst {
             heart.add(group, forKey: "fall")
         }
 
-        // The message
-        let label = CATextLayer()
+        // The message, on a rosy pill so it reads on light and dark backgrounds alike.
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        label.string = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
-        label.font = NSFont.systemFont(ofSize: 24, weight: .semibold)
-        label.fontSize = 24
+        let message = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
+        let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
+        let textSize = (message as NSString).size(withAttributes: [.font: font])
+        let pillSize = CGSize(width: min(frame.width - 40, ceil(textSize.width) + 48), height: ceil(textSize.height) + 20)
+        let pillRect = CGRect(origin: .zero, size: pillSize)
+
+        let pill = CALayer()
+        pill.bounds = pillRect
+        pill.position = CGPoint(x: frame.width / 2, y: top - 78)
+        pill.shadowColor = NSColor.black.cgColor
+        pill.shadowOpacity = 0.3
+        pill.shadowRadius = 10
+        pill.shadowOffset = CGSize(width: 0, height: -3)
+        pill.shadowPath = CGPath(roundedRect: pillRect, cornerWidth: pillSize.height / 2,
+                                 cornerHeight: pillSize.height / 2, transform: nil)
+        pill.opacity = 0
+
+        let fill = CAGradientLayer()
+        fill.frame = pillRect
+        fill.colors = [(NSColor(hex: "#FF5C88") ?? .systemPink).cgColor,
+                       (NSColor(hex: "#D3195A") ?? .systemPink).cgColor]
+        fill.startPoint = CGPoint(x: 0.5, y: 1)
+        fill.endPoint = CGPoint(x: 0.5, y: 0)
+        fill.cornerRadius = pillSize.height / 2
+        fill.masksToBounds = true
+        fill.borderWidth = 1
+        fill.borderColor = NSColor.white.withAlphaComponent(0.35).cgColor
+        pill.addSublayer(fill)
+
+        let label = CATextLayer()
+        label.string = message
+        label.font = font
+        label.fontSize = font.pointSize
         label.alignmentMode = .center
+        label.truncationMode = .end
         label.foregroundColor = NSColor.white.cgColor
-        label.shadowColor = (NSColor(hex: "#FF3B6B") ?? .systemPink).cgColor
-        label.shadowOpacity = 1
-        label.shadowRadius = 10
-        label.shadowOffset = .zero
+        label.shadowColor = NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1).cgColor
+        label.shadowOpacity = 0.5
+        label.shadowRadius = 1.5
+        label.shadowOffset = CGSize(width: 0, height: -1)
         label.contentsScale = scale
-        label.frame = CGRect(x: 0, y: top - 90, width: frame.width, height: 34)
-        label.opacity = 0
-        root.addSublayer(label)
+        label.frame = CGRect(x: 16, y: (pillSize.height - ceil(textSize.height)) / 2,
+                             width: pillSize.width - 32, height: ceil(textSize.height))
+        pill.addSublayer(label)
+        root.addSublayer(pill)
+
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
         fade.keyTimes = [0, 0.1, 0.8, 1]
         fade.duration = 4.2
-        label.add(fade, forKey: "fade")
+        let pop = CABasicAnimation(keyPath: "transform.scale")
+        pop.fromValue = 0.8
+        pop.toValue = 1
+        pop.duration = 0.4
+        pop.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.4, 0.5, 1)
+        pill.add(fade, forKey: "fade")
+        pill.add(pop, forKey: "pop")
 
         w.orderFrontRegardless()
         window = w
