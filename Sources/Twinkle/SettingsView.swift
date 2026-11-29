@@ -339,6 +339,10 @@ private struct GeneralTab: View {
                     }
                     HStack {
                         Button("Send a Twinkle ♥") { link.send(name: settings.prefs.senderName) }
+                        Button("Preview") {
+                            NotificationCenter.default.post(name: .twinkleReceived, object: settings.prefs.senderName)
+                        }
+                        .help("See what a twinkle looks like when it arrives, on this Mac only")
                         Spacer()
                         Button("Unpair") { settings.prefs.twinkleCode = nil }
                     }
