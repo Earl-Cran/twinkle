@@ -1,8 +1,7 @@
 {
-  "version": "1.4.0",
-  "url": "https://raw.githubusercontent.com/Earl-Cran/twinkle/main/downloads/Twinkle-1.4.0.zip",
+  "version": "1.4.1",
+  "url": "https://raw.githubusercontent.com/Earl-Cran/twinkle/main/downloads/Twinkle-1.4.1.zip",
   "notes": [
-    "**Twinkles wait for you.** If your Mac is off, asleep or locked when a twinkle is sent, it now waits up to 12 hours and appears when you're back, saying when it was sent.",
-    "**Liquid Glass.** On macOS 26, Settings has a sidebar like System Settings, with glass buttons, and the menu has icons."
+    "**Goodbye, northern lights.** The aurora along the top of the screen has been retired."
   ]
 }
