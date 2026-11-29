@@ -17,4 +17,5 @@ jobs:
           echo "Shortcuts index: $(wc -c < build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata) bytes"
       - name: Show errors
         if: failure()
-        run: grep -E "error:|warning: " build/build.log | sed 's#.*Sources/#Sources/#' | sort -u | head -60 || true
+        run: |
+          grep -E "error:|warning: " build/build.log | sed 's#.*Sources/#Sources/#' | sort -u | head -60 || true
