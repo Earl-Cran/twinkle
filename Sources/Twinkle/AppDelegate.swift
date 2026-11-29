@@ -7,7 +7,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var conditions: Conditions { Conditions.shared }
     private var menuBarLights: MenuBarLights!
     private var newYear: NewYearShow!
-    private var aurora: Aurora!
     private var heartBurst: HeartBurst!
     private var snow: SnowController!
     private var settingsWindow: SettingsWindowController!
@@ -17,7 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBarLights = MenuBarLights(settings: settings)
         newYear = NewYearShow()
-        aurora = Aurora()
         heartBurst = HeartBurst()
         snow = SnowController(settings: settings)
         settingsWindow = SettingsWindowController(settings: settings)
@@ -93,7 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func screensChanged() {
-        aurora.reset()
         conditions.refreshWeatherSoon()
         conditions.evaluate()
         apply(force: true)
@@ -115,8 +112,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarLights.refresh(config: lights, powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture,
                               sparkleOnHour: prefs.sparkleOnHour, force: force)
         newYear.configure(enabled: prefs.newYearShow, hidden: prefs.hideFromCapture)
-        aurora.refresh(enabled: prefs.northernLights && conditions.isDark,
-                       powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture)
         TwinkleLink.shared.configure(code: prefs.twinkleCode)
         HotKeys.setEnabled(prefs.hotKeys)
 

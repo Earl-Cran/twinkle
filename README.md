@@ -27,7 +27,6 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
 - **Real weather:** add your town and it snows on screen whenever it's snowing outside.
 - **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!", an opening salvo and a minute and a half of fireworks (rings, willows, glitter, crossettes and more), ending in a grand finale.
-- **Northern lights:** a soft aurora shimmers along the top of the screen after sunset, glowing through the menu bar.
 
 **Everyday**
 - **Schedule:** only during the festive season, only in the evening, or both.
@@ -80,7 +79,6 @@ Sources/Twinkle/
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
   Robin.swift, Snowman.swift          The visitors
-  Aurora.swift                        Northern lights
   TwinkleLink.swift                   Send a twinkle (pairing, ntfy.sh, heart shower)
   StatusMenu.swift, SettingsView.swift, URLCommands.swift, HotKeys.swift
   Updater.swift, WhatsNew.swift, LaunchAtLogin.swift, SystemStatus.swift, Geometry.swift

@@ -14,8 +14,6 @@ final class Conditions: NSObject, ObservableObject {
     @Published private(set) var powerSaving = false
     @Published private(set) var daysToChristmas = 0
     @Published private(set) var isNight = false
-    /// After sunset (or 16:00 until the sunset is known) and before 07:00: time for the northern lights.
-    @Published private(set) var isDark = false
     @Published private(set) var sunset: Date?
     @Published private(set) var weatherSnowing = false
     @Published private(set) var weatherAmount: Double = 0.5
@@ -76,17 +74,6 @@ final class Conditions: NSObject, ObservableObject {
         let hour = cal.component(.hour, from: now)
         let night = hour >= 22 || hour < 7
         if night != isNight { isNight = night }
-
-        // Dark enough for the northern lights
-        let nowMinute = hour * 60 + cal.component(.minute, from: now)
-        let sunsetMinute: Int
-        if let sunset, cal.isDateInToday(sunset) {
-            sunsetMinute = cal.component(.hour, from: sunset) * 60 + cal.component(.minute, from: sunset)
-        } else {
-            sunsetMinute = 16 * 60
-        }
-        let dark = nowMinute >= sunsetMinute || nowMinute < 7 * 60
-        if dark != isDark { isDark = dark }
 
         // Schedule
         let month = cal.component(.month, from: now)

@@ -312,15 +312,6 @@ private struct EffectsTab: View {
             .disabled(kind != .snow)
 
             Section {
-                Toggle("Northern lights after dark", isOn: $settings.prefs.northernLights)
-            } header: {
-                Text("Night sky")
-            } footer: {
-                Text("A soft aurora shimmers along the top of the screen from sunset until 7am, glowing through the menu bar. With your town set, it follows the real sunset.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
                 Toggle("Snow when it's snowing outside", isOn: $settings.prefs.snowFollowsWeather)
                     .disabled(settings.prefs.place == nil)
                 if settings.prefs.place == nil {

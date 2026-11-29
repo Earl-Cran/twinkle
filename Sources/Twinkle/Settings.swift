@@ -279,7 +279,6 @@ struct Prefs: Codable, Equatable {
     var hotKeys = true
     var colourfulIcon = true
     var autoUpdate = true
-    var northernLights = true
     /// Shared with the other Mac to send twinkles; nil until paired.
     var twinkleCode: String?
     var senderName = ""
@@ -292,7 +291,7 @@ struct Prefs: Codable, Equatable {
         case hideFromCapture, showCountdown, scheduleSeason, scheduleEvenings, eveningStart, eveningEnd
         case energySaver, dimAtNight, sparkleOnHour, theme, autoTheme, snowFollowsWeather, place
         case newYearShow, hotKeys, colourfulIcon, autoUpdate
-        case northernLights, twinkleCode, senderName, betaUpdates
+        case twinkleCode, senderName, betaUpdates
     }
 
     init(from decoder: Decoder) throws {
@@ -315,7 +314,6 @@ struct Prefs: Codable, Equatable {
         hotKeys = try c.decodeIfPresent(Bool.self, forKey: .hotKeys) ?? d.hotKeys
         colourfulIcon = try c.decodeIfPresent(Bool.self, forKey: .colourfulIcon) ?? d.colourfulIcon
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
-        northernLights = try c.decodeIfPresent(Bool.self, forKey: .northernLights) ?? d.northernLights
         twinkleCode = try? c.decodeIfPresent(String.self, forKey: .twinkleCode)
         senderName = try c.decodeIfPresent(String.self, forKey: .senderName) ?? d.senderName
         betaUpdates = try c.decodeIfPresent(Bool.self, forKey: .betaUpdates) ?? d.betaUpdates
