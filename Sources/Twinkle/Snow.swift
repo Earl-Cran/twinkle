@@ -176,6 +176,10 @@ final class SnowField: ParticleScene {
         var active = true
         /// For snow knocked off a window: that window, so it can't land straight back on it.
         var source: CGWindowID?
+        /// A heavy lump of fallen snow: it accelerates with gravity instead of floating down,
+        /// and bursts into powder when it lands.
+        var clump = false
+        var vy: CGFloat = 0
         let seedSize: CGFloat     // 0...1, bigger = nearer
         let seedSpeed: CGFloat
         let swayFreq: CGFloat
@@ -204,6 +208,9 @@ final class SnowField: ParticleScene {
         /// While the window is moving (and a moment after), the drift pours off.
         var shedUntil: CFTimeInterval = 0
         var velocity: CGVector = .zero
+        /// Snow that has slid past each end of the window, waiting to trickle off.
+        var spillLeft: CGFloat = 0
+        var spillRight: CGFloat = 0
         private let phase1 = Double.random(in: 0...(2 * .pi))
         private let phase2 = Double.random(in: 0...(2 * .pi))
 
@@ -293,6 +300,10 @@ final class SnowField: ParticleScene {
     private var reversals: [CFTimeInterval] = []
     private var gustCooldown: CFTimeInterval = 0
     private var gust: CGVector = .zero
+
+    // The pointer's own movement, so flakes can be dragged along in its wake
+    private var lastPointer: CGPoint?
+    private var pointerVelocity = CGVector.zero
 
     // Visitors
     private var robin: RobinVisitor?
@@ -465,6 +476,13 @@ final class SnowField: ParticleScene {
         followWindows(dt: dt)
         detectShake(mouse: mouse, dt: dt)
         gust = gust * pow(0.3, dt)
+        if let m = pointer, let last = lastPointer, dt > 0 {
+            let v = CGVector(dx: (m.x - last.x) / dt, dy: (m.y - last.y) / dt)
+            pointerVelocity = pointerVelocity * 0.6 + v * 0.4
+        } else {
+            pointerVelocity = .zero
+        }
+        lastPointer = pointer
 
         for i in flakes.indices {
             var f = flakes[i]
@@ -514,6 +532,7 @@ final class SnowField: ParticleScene {
                 render(d)
             } else if tickNow {
                 if now - d.lastActivity < 2.5 { compact(d) }
+                trickle(d)
                 if d.dirty { render(d) }
             }
         }
@@ -523,9 +542,23 @@ final class SnowField: ParticleScene {
     }
 
     private func advance(_ f: inout Flake, t: CGFloat, dt: CGFloat, pointer: CGPoint?, decay: CGFloat) -> Fate {
-        let fall = fallSpeed(f)
-        let sway = CGFloat(style.wind) * 70 * (0.5 + f.seedSize) + sin(t * f.swayFreq + f.swayPhase) * f.swayAmp
-            + gust.dx * (0.5 + f.seedSize)
+        // Light flakes are carried by the air more than big, heavy ones.
+        let carry = f.clump ? 0.25 : 1.3 - 0.6 * f.seedSize
+        let air = windField(x: f.x, y: f.y, t: t)
+        var vx = air * carry + gust.dx * carry
+        var vy: CGFloat
+
+        if f.clump {
+            // Lumps of snow drop like stones: gravity, with drag capping the speed.
+            f.vy = min(f.vy + 900 * dt, 430)
+            vy = -f.vy
+        } else {
+            vy = -fallSpeed(f) + liftField(x: f.x, t: t) * carry
+            // A slow sideways sway, plus a quick flutter that small flakes feel most.
+            vx += sin(t * f.swayFreq + f.swayPhase) * f.swayAmp * 0.6
+            vx += 30 * sin(t * (3 + f.swayFreq * 3) + f.swayPhase * 2.7) * (1 - f.seedSize * 0.5)
+        }
+        vy += gust.dy * 0.5 * carry
 
         if let m = pointer {
             let dx = f.x - m.x
@@ -534,17 +567,28 @@ final class SnowField: ParticleScene {
             let radius: CGFloat = 90
             if d2 < radius * radius {
                 let d = max(d2.squareRoot(), 1)
-                let k = (1 - d / radius) * 1400 * dt / d
+                let falloff = 1 - d / radius
+                let weight: CGFloat = f.clump ? 0.3 : 1
+                // A gentle push away from the pointer…
+                let k = falloff * 700 * dt / d * weight
                 f.push.dx += dx * k
                 f.push.dy += dy * k
+                // …and, when it's moving, the air it drags along carries the flakes with it.
+                let speed = pointerVelocity.length
+                if speed > 30 {
+                    let pull = min(1, 6 * dt) * falloff * falloff * weight
+                    f.push.dx += (pointerVelocity.dx * 0.6 - f.push.dx) * pull
+                    f.push.dy += (pointerVelocity.dy * 0.6 - f.push.dy) * pull
+                }
             }
         }
-        f.push = f.push * decay
+        f.push = f.push * (f.clump ? pow(0.25, dt) : decay)
 
         let previousY = f.y
-        f.x += (sway + f.push.dx) * dt
-        f.y += (-fall + f.push.dy + gust.dy * 0.5) * dt
-        f.rotation += f.spin * dt
+        f.x += (vx + f.push.dx) * dt
+        f.y += (vy + f.push.dy) * dt
+        // Crystals spin, wobbling as they go.
+        f.rotation += (f.spin + 1.4 * sin(t * 2.1 + f.swayPhase)) * dt
 
         let w = size.width
         if f.x < -20 { f.x += w + 40 } else if f.x > w + 20 { f.x -= w + 40 }
@@ -552,11 +596,36 @@ final class SnowField: ParticleScene {
         if settles, let target = landingDrift(x: f.x, from: previousY, to: f.y, source: f.source) {
             let d = diameter(f)
             // The ground fills slowly, over the course of a snowy afternoon.
-            let volume = (f.crystal ? 0.15 : 0.3) * d * d * (target.isGround ? 0.35 : 1)
+            let density: CGFloat = f.clump ? 0.45 : (f.crystal ? 0.15 : 0.3)
+            let volume = density * d * d * (target.isGround ? 0.35 : 1)
             deposit(on: target, at: f.x, volume: volume, radius: max(6, d * 2.2))
+            if f.clump { puff(at: CGPoint(x: f.x, y: target.y0 + target.height(at: f.x))) }
             return .landed
         }
         return f.y < -20 ? .gone : .falling
+    }
+
+    /// Sideways air movement: the wind setting, a breeze that comes and goes,
+    /// and slow eddies drifting across the screen so nearby flakes move together.
+    private func windField(x: CGFloat, y: CGFloat, t: CGFloat) -> CGFloat {
+        let wind = CGFloat(style.wind)
+        let breeze = 1 + 0.45 * sin(t * 0.13) * sin(t * 0.047 + 1.3)
+        let eddies = 16 * sin(x * 0.004 + t * 0.35) * cos(y * 0.006 - t * 0.21)
+            + 8 * sin((x + y) * 0.011 + t * 0.9)
+        return wind * 70 * breeze + eddies * (0.6 + 0.6 * abs(wind))
+    }
+
+    /// Up- and down-draughts: now and then flakes hang in the air for a moment.
+    private func liftField(x: CGFloat, t: CGFloat) -> CGFloat {
+        7 * sin(x * 0.008 + t * 0.5) * sin(t * 0.23 + x * 0.002)
+    }
+
+    /// A lump of snow hitting something bursts into a little powder.
+    private func puff(at p: CGPoint) {
+        for _ in 0..<Int.random(in: 3...5) {
+            addDebris(x: p.x + CGFloat.random(in: -4...4), y: p.y + 2, source: nil,
+                      kick: CGVector(dx: CGFloat.random(in: -70...70), dy: CGFloat.random(in: 30...110)))
+        }
     }
 
     // MARK: Windows
@@ -728,7 +797,9 @@ final class SnowField: ParticleScene {
 
     private func deposit(on d: Drift, at x: CGFloat, volume: CGFloat, radius: CGFloat) {
         let cw = Drift.column
-        let c = d.column(at: x)
+        // Wind skims fresh snow along the surface, building deeper drifts downwind.
+        let skim = CGFloat(style.wind) * 70 * 0.12 * CGFloat.random(in: 0...1)
+        let c = d.column(at: x + skim)
         let rc = max(2, Int(radius / cw))
         // A soft, wide bell rather than a spike.
         var weights = [CGFloat](repeating: 0, count: 2 * rc + 1)
@@ -760,8 +831,14 @@ final class SnowField: ParticleScene {
 
         for _ in 0..<4 {
             if !d.isGround {
-                if lo == 0, d.heights[0] > maxStep { d.heights[0] = maxStep }
-                if hi == n - 1, d.heights[n - 1] > maxStep { d.heights[n - 1] = maxStep }
+                if lo == 0, d.heights[0] > maxStep {
+                    d.spillLeft += (d.heights[0] - maxStep) * Drift.column
+                    d.heights[0] = maxStep
+                }
+                if hi == n - 1, d.heights[n - 1] > maxStep {
+                    d.spillRight += (d.heights[n - 1] - maxStep) * Drift.column
+                    d.heights[n - 1] = maxStep
+                }
             }
             for k in lo..<hi {
                 let diff = d.heights[k] - d.heights[k + 1]
@@ -787,19 +864,45 @@ final class SnowField: ParticleScene {
         let n = h.count
         guard n > 2 else { return }
         var out = h
-        let a: CGFloat = 0.22
+        let a: CGFloat = 0.12
         for k in 0..<n {
             let left = k > 0 ? h[k - 1] : h[k]
             let right = k < n - 1 ? h[k + 1] : h[k]
             out[k] = h[k] + a * (left + right - 2 * h[k])
         }
-        for k in 0..<(d.isGround ? 0 : min(n, 30)) {
+        for k in 0..<(d.isGround ? 0 : min(n / 2, 30)) {
             let limit = CGFloat(k + 1) * maxStep
-            if out[k] > limit { out[k] = limit }
-            if out[n - 1 - k] > limit { out[n - 1 - k] = limit }
+            if out[k] > limit {
+                d.spillLeft += (out[k] - limit) * Drift.column
+                out[k] = limit
+            }
+            if out[n - 1 - k] > limit {
+                d.spillRight += (out[n - 1 - k] - limit) * Drift.column
+                out[n - 1 - k] = limit
+            }
         }
         d.heights = out
         d.dirty = true
+    }
+
+    /// Snow that has slid past the end of a window drops off it in little lumps.
+    private func trickle(_ d: Drift) {
+        guard !d.isGround else { return }
+        let lump: CGFloat = 14
+        for left in [true, false] {
+            let spill = left ? d.spillLeft : d.spillRight
+            guard spill >= lump else { continue }
+            let x = left ? d.x0 - 1 : d.x0 + d.width + 1
+            let edge = left ? d.x0 + 2 : d.x0 + d.width - 2
+            if d.isVisible(edge) {
+                let kick = CGVector(dx: (left ? -1 : 1) * CGFloat.random(in: 8...30), dy: CGFloat.random(in: 0...12))
+                addDebris(x: x, y: d.y0 + d.height(at: edge), source: d.id, kick: kick, clump: true)
+            }
+            if left { d.spillLeft -= lump } else { d.spillRight -= lump }
+        }
+        // Don't let a backlog build up while an end is hidden.
+        d.spillLeft = min(d.spillLeft, 60)
+        d.spillRight = min(d.spillRight, 60)
     }
 
     /// While its window moves, a drift pours off as falling snow over about a third of a second.
@@ -818,7 +921,7 @@ final class SnowField: ParticleScene {
 
         // Release the lost snow as flakes, from where the snow actually was.
         let released = before - d.volume
-        let count = min(40, max(1, Int(released / 5)))
+        let count = min(32, max(1, Int(released / 9)))
         var cumulative = [CGFloat](repeating: 0, count: original.count)
         var running: CGFloat = 0
         for k in original.indices {
@@ -840,7 +943,8 @@ final class SnowField: ParticleScene {
             guard d.isVisible(x) else { continue }
             let y = d.y0 + CGFloat.random(in: 0...max(1, original[lo]))
             addDebris(x: x, y: y, source: d.id,
-                      kick: fling + CGVector(dx: CGFloat.random(in: -20...20), dy: CGFloat.random(in: -5...25)))
+                      kick: fling + CGVector(dx: CGFloat.random(in: -20...20), dy: CGFloat.random(in: -5...25)),
+                      clump: Double.random(in: 0...1) < 0.7)
         }
     }
 
@@ -868,19 +972,27 @@ final class SnowField: ParticleScene {
         let count = min(8, Int(removed / 4))
         for _ in 0..<count {
             addDebris(x: m.x + CGFloat.random(in: -14...14), y: d.y0 + CGFloat.random(in: 0...h), source: d.id,
-                      kick: CGVector(dx: CGFloat.random(in: -60...60), dy: CGFloat.random(in: 10...70)))
+                      kick: CGVector(dx: CGFloat.random(in: -60...60), dy: CGFloat.random(in: 10...70)),
+                      clump: Bool.random())
         }
     }
 
-    private func addDebris(x: CGFloat, y: CGFloat, source: CGWindowID?, kick: CGVector) {
+    private func addDebris(x: CGFloat, y: CGFloat, source: CGWindowID?, kick: CGVector, clump: Bool = false) {
         guard debris.count < 700 else { return }
         var f = makeFlake(crystal: false, initial: false)
         f.x = x
         f.y = y
         f.push = kick
         f.source = source
+        f.clump = clump
+        if clump { f.vy = max(0, -kick.dy) }
         layer.addSublayer(f.layer)
         applyLook(f)
+        if clump {
+            let d = diameter(f) * 1.35
+            f.layer.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+            f.layer.opacity = 0.95
+        }
         place(f)
         debris.append(f)
     }
