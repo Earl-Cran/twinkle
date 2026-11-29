@@ -116,8 +116,7 @@ final class SnowOverlay {
     private var finished = false
 
     init(screen: NSScreen, config: EffectsConfig, colors: [NSColor]) {
-        // Just below the Dock's window level, so effects fall over apps but behind the Dock.
-        // Below the Dock and the window lights, above apps.
+        // Below the Dock's window level, so effects fall over apps but behind the Dock.
         let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 2)
         window = OverlayWindow(level: level)
         window.setFrame(screen.frame, display: false)

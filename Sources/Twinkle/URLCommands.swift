@@ -9,7 +9,6 @@ import Foundation
 ///   twinkle://colours/<classic|warmWhite|coolWhite|candyCane|frost|retro|evergreen|halloween|champagne|hanukkah|diwali|valentines|custom>
 ///   twinkle://theme/<christmas|halloween|newYear|hanukkah|diwali|valentines|auto>
 ///   twinkle://bulbs/<classic|fairy|festoon|icicle|star>
-///   twinkle://windowlights/on | off | toggle
 ///   twinkle://newyear/preview
 ///   twinkle://update
 ///   twinkle://send                    (send a twinkle to the paired Mac)
@@ -64,8 +63,6 @@ enum URLCommands {
             }
         case "effects", "fireworks", "leaves", "hearts":
             settings.snowEnabled = flag(settings.snowEnabled)
-        case "windowlights":
-            settings.prefs.windowLights = flag(settings.prefs.windowLights)
         case "newyear":
             NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
         case "send", "twinkle":

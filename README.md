@@ -14,7 +14,7 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 ## Features
 
 **Lights**
-- **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar, plus an optional short string along the top of the window you're using.
+- **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar.
 - **5 bulb styles:** Classic, Fairy Lights, Festoon, Icicles and Stars.
 - **13 colour palettes**, including Custom, and **7 patterns** with adjustable speed.
 - **Push the lights aside with the pointer.** They swing out of the way, then spring back.
@@ -75,7 +75,7 @@ Sources/Twinkle/
   main.swift, AppDelegate.swift       App start-up and wiring
   Settings.swift, Conditions.swift    Settings; schedule, battery, countdown, weather
   Strand.swift, BulbArt.swift         A string of lights
-  MenuBarLights.swift, WindowLights.swift, Overlay.swift
+  MenuBarLights.swift, Overlay.swiftThe lights along the menu bar
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
   Robin.swift, Snowman.swift          The visitors

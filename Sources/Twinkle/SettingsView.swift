@@ -64,8 +64,6 @@ private struct LightsTab: View {
                 Toggle("Hang lights from the menu bar", isOn: $settings.menuBarEnabled)
                 Toggle("On every display", isOn: $settings.allDisplays)
                     .disabled(!settings.menuBarEnabled)
-                Toggle("Also along the top of the window you're using", isOn: $settings.prefs.windowLights)
-                    .disabled(!settings.menuBarEnabled)
             }
 
             Section {

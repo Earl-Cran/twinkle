@@ -6,7 +6,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: AppSettings { AppSettings.shared }
     private var conditions: Conditions { Conditions.shared }
     private var menuBarLights: MenuBarLights!
-    private var windowLights: WindowLights!
     private var newYear: NewYearShow!
     private var aurora: Aurora!
     private var heartBurst: HeartBurst!
@@ -17,7 +16,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menuBarLights = MenuBarLights(settings: settings)
-        windowLights = WindowLights()
         newYear = NewYearShow()
         aurora = Aurora()
         heartBurst = HeartBurst()
@@ -114,8 +112,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         menuBarLights.refresh(config: lights, powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture,
                               sparkleOnHour: prefs.sparkleOnHour, force: force)
-        windowLights.refresh(enabled: prefs.windowLights, config: lights, powerSaving: conditions.powerSaving,
-                             hidden: prefs.hideFromCapture, force: force)
         newYear.configure(enabled: prefs.newYearShow, hidden: prefs.hideFromCapture)
         aurora.refresh(enabled: prefs.northernLights && conditions.isDark,
                        powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture)

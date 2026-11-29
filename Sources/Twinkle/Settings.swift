@@ -276,7 +276,6 @@ struct Prefs: Codable, Equatable {
     var snowFollowsWeather = false
     var place: Place?
     var newYearShow = true
-    var windowLights = true
     var hotKeys = true
     var colourfulIcon = true
     var autoUpdate = true
@@ -292,7 +291,7 @@ struct Prefs: Codable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case hideFromCapture, showCountdown, scheduleSeason, scheduleEvenings, eveningStart, eveningEnd
         case energySaver, dimAtNight, sparkleOnHour, theme, autoTheme, snowFollowsWeather, place
-        case newYearShow, windowLights, hotKeys, colourfulIcon, autoUpdate
+        case newYearShow, hotKeys, colourfulIcon, autoUpdate
         case northernLights, twinkleCode, senderName, betaUpdates
     }
 
@@ -313,7 +312,6 @@ struct Prefs: Codable, Equatable {
         snowFollowsWeather = try c.decodeIfPresent(Bool.self, forKey: .snowFollowsWeather) ?? d.snowFollowsWeather
         place = try? c.decodeIfPresent(Place.self, forKey: .place)
         newYearShow = try c.decodeIfPresent(Bool.self, forKey: .newYearShow) ?? d.newYearShow
-        windowLights = try c.decodeIfPresent(Bool.self, forKey: .windowLights) ?? d.windowLights
         hotKeys = try c.decodeIfPresent(Bool.self, forKey: .hotKeys) ?? d.hotKeys
         colourfulIcon = try c.decodeIfPresent(Bool.self, forKey: .colourfulIcon) ?? d.colourfulIcon
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? d.autoUpdate
