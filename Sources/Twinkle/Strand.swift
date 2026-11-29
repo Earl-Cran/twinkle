@@ -143,7 +143,7 @@ final class Strand {
             cumulative[i] = cumulative[i - 1] + (rest[i] - rest[i - 1]).length
         }
         let total = cumulative[cumulative.count - 1]
-        let spacing = max(6, CGFloat(style.spacing))
+        let spacing = max(geo.minSpacing, CGFloat(style.spacing))
         let count = Int(total / spacing)
         guard count > 0 else { return }
         let start = (total - CGFloat(count - 1) * spacing) / 2

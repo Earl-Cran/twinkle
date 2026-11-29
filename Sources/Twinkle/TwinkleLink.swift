@@ -1,12 +1,15 @@
 import AppKit
 import Combine
 import QuartzCore
+import SwiftUI
 
 extension Notification.Name {
     /// A twinkle arrived from the paired Mac. `object` is the sender's name (possibly empty).
     /// `userInfo` may hold "count" (Int, for several caught up at once) and "sent" (Date, for
     /// twinkles that arrived while this Mac was off, asleep or locked).
     static let twinkleReceived = Notification.Name("TwinkleReceived")
+    /// The other Mac saw a twinkle sent from here. `object` is its sender name; `userInfo["seen"]` a Date.
+    static let twinkleSeen = Notification.Name("TwinkleSeen")
 }
 
 /// Sends and receives "twinkles" between two paired Macs through ntfy.sh, a free
@@ -37,7 +40,13 @@ final class TwinkleLink: NSObject, ObservableObject {
         let id: String?
         let name: String
         let sent: Date
+        /// A reply to one of ours ("Twinkle back").
+        var back: Bool? = nil
     }
+
+    /// Twinkles sent from here in the last 12 hours, so a "seen" note can be matched to them.
+    private var sentIDs: [String: Date] = [:]
+    private let sentKey = "twinkleSentIDs"
 
     /// ntfy.sh keeps messages for 12 hours, so that's how far back missed twinkles can go.
     private static let keepFor: TimeInterval = 12 * 3600
@@ -51,6 +60,9 @@ final class TwinkleLink: NSObject, ObservableObject {
            let saved = try? JSONDecoder().decode([Arrival].self, from: data) {
             waiting = saved.filter { Date().timeIntervalSince($0.sent) < Self.keepFor }
             seenIDs = Set(waiting.compactMap(\.id))
+        }
+        if let saved = UserDefaults.standard.dictionary(forKey: sentKey) as? [String: Date] {
+            sentIDs = saved.filter { Date().timeIntervalSince($0.value) < Self.keepFor }
         }
         // Twinkles that came in while the screen was locked or asleep wait until someone can see them.
         let workspace = NSWorkspace.shared.notificationCenter
@@ -110,18 +122,46 @@ final class TwinkleLink: NSObject, ObservableObject {
 
     // MARK: Sending
 
-    func send(name: String) {
-        guard let code, let url = URL(string: "https://ntfy.sh/\(Self.topic(for: code))") else { return }
+    /// Sends a twinkle; `back` marks it as a reply to one that just arrived.
+    func send(name: String, back: Bool = false) {
+        let kind = back ? "twinkleback" : "twinkle"
+        post("\(kind)|\(deviceID)|\(Self.clean(name))") { [weak self] id in
+            guard let self else { return }
+            guard let id else {
+                self.status = "Couldn't send the twinkle. Check your internet connection."
+                return
+            }
+            self.status = "Twinkle sent ♥"
+            guard !id.isEmpty else { return }
+            self.sentIDs[id] = Date()
+            self.sentIDs = self.sentIDs.filter { Date().timeIntervalSince($0.value) < Self.keepFor }
+            UserDefaults.standard.set(self.sentIDs, forKey: self.sentKey)
+        }
+    }
+
+    /// Tells the other Mac its twinkles were seen. Only the message ids and this Mac's sender name go.
+    private func acknowledge(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        post("seen|\(deviceID)|\(ids.joined(separator: ","))|\(Self.clean(AppSettings.shared.prefs.senderName))") { _ in }
+    }
+
+    private static func clean(_ name: String) -> String {
+        name.replacingOccurrences(of: "|", with: " ").trimmingCharacters(in: .whitespaces)
+    }
+
+    /// Posts to the pair's topic; `done` gets the message id ntfy.sh gave it, or nil on failure.
+    private func post(_ body: String, done: @escaping (String?) -> Void) {
+        guard let code, let url = URL(string: "https://ntfy.sh/\(Self.topic(for: code))") else { return done(nil) }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        let cleanName = name.replacingOccurrences(of: "|", with: " ").trimmingCharacters(in: .whitespaces)
-        request.httpBody = Data("twinkle|\(deviceID)|\(cleanName)".utf8)
-        Task { [weak self] in
+        request.httpBody = Data(body.utf8)
+        Task {
             do {
-                _ = try await Self.session.data(for: request)
-                self?.status = "Twinkle sent ♥"
+                let (data, _) = try await Self.session.data(for: request)
+                let reply = try? JSONDecoder().decode(Event.self, from: data)
+                done(reply?.id ?? "")
             } catch {
-                self?.status = "Couldn't send the twinkle. Check your internet connection."
+                done(nil)
             }
         }
     }
@@ -169,15 +209,32 @@ final class TwinkleLink: NSObject, ObservableObject {
 
     private func handle(_ event: Event) {
         guard let message = event.message else { return }
-        let parts = message.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 2, parts[0] == "twinkle", parts[1] != deviceID else { return }
+        let parts = message.split(separator: "|", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 2, parts[1] != deviceID else { return }
         let sent = event.time.map { Date(timeIntervalSince1970: $0) } ?? Date()
         guard Date().timeIntervalSince(sent) < Self.keepFor else { return }
+
+        if parts[0] == "seen" {
+            // "seen|device|id,id|name": the other Mac showed some of our twinkles.
+            let ids = parts.count > 2 ? parts[2].split(separator: ",").map(String.init) : []
+            guard ids.contains(where: { sentIDs[$0] != nil }) else { return }
+            for id in ids { sentIDs[id] = nil }
+            UserDefaults.standard.set(sentIDs, forKey: sentKey)
+            let name = parts.count > 3 ? parts[3] : ""
+            let time = sent.formatted(date: .omitted, time: .shortened)
+            status = name.isEmpty ? "Seen at \(time) ♥" : "\(name) saw it at \(time) ♥"
+            NotificationCenter.default.post(name: .twinkleSeen, object: name, userInfo: ["seen": sent])
+            return
+        }
+
+        guard parts[0] == "twinkle" || parts[0] == "twinkleback" else { return }
         if let id = event.id {
             guard !seenIDs.contains(id) else { return }
             seenIDs.insert(id)
         }
-        waiting.append(Arrival(id: event.id, name: parts.count > 2 ? parts[2] : "", sent: sent))
+        // A name could have had a "|" in it before names were cleaned; keep the rest of it.
+        let name = parts.count > 2 ? parts[2...].joined(separator: "|") : ""
+        waiting.append(Arrival(id: event.id, name: name, sent: sent, back: parts[0] == "twinkleback" ? true : nil))
         saveWaiting()
         // Missed twinkles arrive in a rush after waking up; gather them into one shower.
         scheduleFlush(after: 1)
@@ -220,11 +277,13 @@ final class TwinkleLink: NSObject, ObservableObject {
         if Date().timeIntervalSince(latest.sent) > 90 || batch.count > 1 {
             info["sent"] = latest.sent
         }
+        if batch.count == 1, latest.back == true { info["back"] = true }
         NotificationCenter.default.post(name: .twinkleReceived, object: sameName ? latest.name : "", userInfo: info)
+        acknowledge(batch.compactMap(\.id))
     }
 
     /// False while the screen is locked, asleep or switched to another user.
-    private static var screenIsVisible: Bool {
+    static var screenIsVisible: Bool {
         if let session = CGSessionCopyCurrentDictionary() as? [String: Any] {
             if session["CGSSessionScreenIsLocked"] as? Bool == true { return false }
             if let onConsole = session["kCGSSessionOnConsoleKey"] as? Bool, !onConsole { return false }
@@ -233,17 +292,51 @@ final class TwinkleLink: NSObject, ObservableObject {
     }
 }
 
-/// A shower of hearts under the menu bar, with "A twinkle from …".
+/// A shower of hearts under the menu bar, with "A twinkle from …" and a Twinkle back button.
 @MainActor
-final class HeartBurst {
+final class HeartBurst: NSObject {
     private var window: OverlayWindow?
+    private var replyPanel: NSPanel?
     private var closeTimer: Timer?
+    private var extensions = 0
 
-    /// `count` > 1 for several caught up at once; `sent` labels a twinkle that waited to be seen.
-    func show(from name: String, count: Int = 1, sent: Date? = nil, hidden: Bool) {
+    /// `count` > 1 for several caught up at once; `sent` labels a twinkle that waited to be seen;
+    /// `back` for a reply to ours. `preview` shows the button without sending anything.
+    func show(from name: String, count: Int = 1, sent: Date? = nil, back: Bool = false,
+              preview: Bool = false, hidden: Bool) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let message: String
+        if count > 1 {
+            message = trimmed.isEmpty ? "\(count) twinkles for you ♥" : "\(count) twinkles from \(trimmed) ♥"
+        } else if back {
+            message = trimmed.isEmpty ? "You got a twinkle back ♥" : "\(trimmed) twinkled back ♥"
+        } else {
+            message = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
+        }
+        var detail: String?
+        if let sent {
+            let ago = RelativeDateTimeFormatter().localizedString(for: min(sent, Date()), relativeTo: Date())
+            detail = count > 1 ? "While you were away · the latest \(ago)" : "Sent \(ago)"
+        }
+        present(message: message, detail: detail, hearts: min(60, 30 + 8 * (count - 1)),
+                showFor: sent != nil ? 7 : 5, reply: preview ? .preview : .send, hidden: hidden)
+    }
+
+    /// A small note when the other Mac has seen our twinkle.
+    func showSeen(by name: String, at seen: Date, hidden: Bool) {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let message = trimmed.isEmpty ? "Your twinkle was seen ♥" : "\(trimmed) saw your twinkle ♥"
+        var detail: String?
+        if Date().timeIntervalSince(seen) > 90 {
+            detail = RelativeDateTimeFormatter().localizedString(for: min(seen, Date()), relativeTo: Date())
+        }
+        present(message: message, detail: detail, hearts: 8, showFor: 3.5, reply: .none, hidden: hidden)
+    }
+
+    private enum Reply { case none, send, preview }
+
+    private func present(message: String, detail: String?, hearts: Int, showFor: Double, reply: Reply, hidden: Bool) {
         close()
-        let missed = sent != nil
-        let showFor: Double = missed ? 7 : 4.2
         guard let screen = NSScreen.screens.first else { return }
         let height: CGFloat = 320
         let frame = CGRect(x: screen.frame.minX, y: screen.frame.maxY - height,
@@ -260,7 +353,7 @@ final class HeartBurst {
         let top = height - screen.menuBarHeight
 
         // Hearts drift down from the menu bar and fade.
-        for _ in 0..<min(60, 30 + 8 * (count - 1)) {
+        for _ in 0..<hearts {
             let heart = CALayer()
             heart.contents = SnowArt.shared.hearts.randomElement()
             heart.contentsScale = scale
@@ -291,19 +384,76 @@ final class HeartBurst {
         }
 
         // The message, on a rosy pill so it reads on light and dark backgrounds alike.
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        let message: String
-        if count > 1 {
-            message = trimmed.isEmpty ? "\(count) twinkles for you ♥" : "\(count) twinkles from \(trimmed) ♥"
-        } else {
-            message = trimmed.isEmpty ? "A twinkle for you ♥" : "A twinkle from \(trimmed) ♥"
-        }
-        var detail: String?
-        if let sent {
-            let ago = RelativeDateTimeFormatter().localizedString(for: min(sent, Date()), relativeTo: Date())
-            detail = count > 1 ? "While you were away · the latest \(ago)" : "Sent \(ago)"
-        }
+        let pill = MessagePill.make(message: message, detail: detail, maxWidth: frame.width - 40, scale: scale,
+                                    colours: ["#FF5C88", "#D3195A"], shadowTint: NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1))
+        let pillHeight = pill.bounds.height
+        pill.position = CGPoint(x: frame.width / 2, y: top - 74 - pillHeight / 2 + 22)
+        pill.opacity = 0
+        root.addSublayer(pill)
+        MessagePill.animate(pill, showFor: showFor)
 
+        w.orderFrontRegardless()
+        window = w
+
+        if reply != .none {
+            let pillBottom = frame.minY + pill.position.y - pillHeight / 2
+            showReplyButton(centreX: frame.midX, below: pillBottom - 10, preview: reply == .preview, hidden: hidden)
+        }
+        extensions = 0
+        closeTimer = Timer.scheduledTimer(timeInterval: showFor + 0.8, target: self, selector: #selector(closeNow),
+                                          userInfo: nil, repeats: false)
+    }
+
+    /// A small clickable "Twinkle back ♥" button under the message. It doesn't take focus from your app.
+    private func showReplyButton(centreX: CGFloat, below top: CGFloat, preview: Bool, hidden: Bool) {
+        let size = CGSize(width: preview ? 230 : 170, height: 40)
+        let panel = ReplyPanel(contentRect: CGRect(x: centreX - size.width / 2, y: top - size.height,
+                                                   width: size.width, height: size.height))
+        let button = ReplyButton(preview: preview) { [weak self] in
+            if !preview {
+                TwinkleLink.shared.send(name: AppSettings.shared.prefs.senderName, back: true)
+            }
+            self?.close()
+        }
+        panel.contentView = FirstClickHostingView(rootView: button)
+        panel.sharingType = hidden ? .none : .readOnly
+        panel.alphaValue = 0
+        panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.35
+            panel.animator().alphaValue = 1
+        }
+        replyPanel = panel
+    }
+
+    @objc private func closeNow() {
+        // Keep it a little longer while the pointer is on the button.
+        if let panel = replyPanel, panel.frame.contains(NSEvent.mouseLocation), extensions < 10 {
+            extensions += 1
+            closeTimer = Timer.scheduledTimer(timeInterval: 1, target: self, selector: #selector(closeNow),
+                                              userInfo: nil, repeats: false)
+            return
+        }
+        close()
+    }
+
+    private func close() {
+        closeTimer?.invalidate()
+        closeTimer = nil
+        window?.orderOut(nil)
+        window?.close()
+        window = nil
+        replyPanel?.orderOut(nil)
+        replyPanel?.close()
+        replyPanel = nil
+    }
+}
+
+/// The rosy (or golden) label used for twinkles and celebrations.
+@MainActor
+enum MessagePill {
+    static func make(message: String, detail: String?, maxWidth: CGFloat, scale: CGFloat,
+                     colours: [String], shadowTint: NSColor) -> CALayer {
         let font = NSFont.systemFont(ofSize: 22, weight: .semibold)
         let detailFont = NSFont.systemFont(ofSize: 13, weight: .medium)
         let textSize = (message as NSString).size(withAttributes: [.font: font])
@@ -311,25 +461,22 @@ final class HeartBurst {
         let titleHeight = ceil(textSize.height)
         let detailHeight = detail == nil ? 0 : ceil(detailSize.height)
         let gap: CGFloat = detail == nil ? 0 : 1
-        let pillSize = CGSize(width: min(frame.width - 40, ceil(max(textSize.width, detailSize.width)) + 48),
+        let pillSize = CGSize(width: min(maxWidth, ceil(max(textSize.width, detailSize.width)) + 48),
                               height: titleHeight + gap + detailHeight + 20)
         let pillRect = CGRect(origin: .zero, size: pillSize)
         let corner = min(pillSize.height / 2, 24)
 
         let pill = CALayer()
         pill.bounds = pillRect
-        pill.position = CGPoint(x: frame.width / 2, y: top - 74 - pillSize.height / 2 + 22)
         pill.shadowColor = NSColor.black.cgColor
         pill.shadowOpacity = 0.3
         pill.shadowRadius = 10
         pill.shadowOffset = CGSize(width: 0, height: -3)
         pill.shadowPath = CGPath(roundedRect: pillRect, cornerWidth: corner, cornerHeight: corner, transform: nil)
-        pill.opacity = 0
 
         let fill = CAGradientLayer()
         fill.frame = pillRect
-        fill.colors = [(NSColor(hex: "#FF5C88") ?? .systemPink).cgColor,
-                       (NSColor(hex: "#D3195A") ?? .systemPink).cgColor]
+        fill.colors = colours.compactMap { NSColor(hex: $0)?.cgColor }
         fill.startPoint = CGPoint(x: 0.5, y: 1)
         fill.endPoint = CGPoint(x: 0.5, y: 0)
         fill.cornerRadius = corner
@@ -346,7 +493,7 @@ final class HeartBurst {
             label.alignmentMode = .center
             label.truncationMode = .end
             label.foregroundColor = NSColor.white.withAlphaComponent(alpha).cgColor
-            label.shadowColor = NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1).cgColor
+            label.shadowColor = shadowTint.cgColor
             label.shadowOpacity = 0.5
             label.shadowRadius = 1.5
             label.shadowOffset = CGSize(width: 0, height: -1)
@@ -359,8 +506,11 @@ final class HeartBurst {
             line(detail, font: detailFont, alpha: 0.9, y: 10, height: detailHeight)
         }
         line(message, font: font, alpha: 1, y: 10 + detailHeight + gap, height: titleHeight)
-        root.addSublayer(pill)
+        return pill
+    }
 
+    /// Pops the pill in, holds it and fades it out over `showFor` seconds.
+    static func animate(_ pill: CALayer, showFor: Double) {
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
         fade.keyTimes = [0, NSNumber(value: 0.4 / showFor), NSNumber(value: 1 - 0.8 / showFor), 1]
@@ -372,20 +522,46 @@ final class HeartBurst {
         pop.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.4, 0.5, 1)
         pill.add(fade, forKey: "fade")
         pill.add(pop, forKey: "pop")
-
-        w.orderFrontRegardless()
-        window = w
-        closeTimer = Timer.scheduledTimer(timeInterval: showFor + 0.8, target: self, selector: #selector(closeNow),
-                                          userInfo: nil, repeats: false)
     }
+}
 
-    @objc private func closeNow() { close() }
+/// A borderless panel that takes clicks without taking focus from the app you're using.
+final class ReplyPanel: NSPanel {
+    init(contentRect: CGRect) {
+        super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isFloatingPanel = true
+        becomesKeyOnlyIfNeeded = true
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        animationBehavior = .none
+        level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 2)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+    }
+}
 
-    private func close() {
-        closeTimer?.invalidate()
-        closeTimer = nil
-        window?.orderOut(nil)
-        window?.close()
-        window = nil
+/// Lets the button work on the first click, even though the panel never becomes active.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+struct ReplyButton: View {
+    let preview: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(preview ? "Twinkle back (preview)" : "Twinkle back", systemImage: "heart.fill")
+                .font(.system(size: 13, weight: .semibold))
+                .padding(.horizontal, 4)
+        }
+        .glassButton(prominent: true)
+        .tint(Color(red: 0.86, green: 0.12, blue: 0.38))
+        .controlSize(.large)
+        .help(preview ? "In a real twinkle this sends one straight back" : "Send a twinkle straight back")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

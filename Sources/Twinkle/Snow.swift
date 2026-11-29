@@ -6,8 +6,10 @@ struct EffectsConfig: Equatable {
     var enabled: Bool
     var style: SnowStyle
     var kind: ParticleKind
-    /// Light colours, used by the fireworks.
+    /// Light colours, used by the fireworks and coloured snow.
     var colors: [String]
+    /// On the desktop only, behind app windows (so nothing settles on them).
+    var behindWindows = false
 }
 
 /// Anything that can fill a screen-sized overlay: snow, leaves, hearts or fireworks.
@@ -36,8 +38,8 @@ final class SnowController: NSObject {
         super.init()
     }
 
-    func refresh(config: EffectsConfig, powerSaving: Bool, hidden: Bool, force: Bool = false) {
-        let kindChanged = current.map { $0.kind != config.kind } ?? false
+    func refresh(config: EffectsConfig, powerSaving: Bool, hidden: Bool, suspended: Bool = false, force: Bool = false) {
+        let kindChanged = current.map { $0.kind != config.kind || $0.behindWindows != config.behindWindows } ?? false
         current = config
         self.powerSaving = powerSaving
         self.hidden = hidden
@@ -74,6 +76,7 @@ final class SnowController: NSObject {
         for overlay in overlays.values {
             overlay.setPowerSaving(powerSaving)
             overlay.hideFromCapture(hidden)
+            overlay.setSuspended(suspended)
         }
     }
 
@@ -100,7 +103,7 @@ final class SnowController: NSObject {
 
     @objc private func updateLedges() {
         guard !overlays.isEmpty, let config = current else { stopLedgeTracking(); return }
-        let wanted = config.kind == .snow && config.style.settlesOnWindows
+        let wanted = config.kind == .snow && config.style.settlesOnWindows && !config.behindWindows
         let ledges = wanted ? WindowLedges.current(maxDepth: CGFloat(config.style.drift) + 4) : []
         overlays.values.forEach { $0.setLedges(ledges) }
     }
@@ -116,8 +119,11 @@ final class SnowOverlay {
     private var finished = false
 
     init(screen: NSScreen, config: EffectsConfig, colors: [NSColor]) {
-        // Below the Dock's window level, so effects fall over apps but behind the Dock.
-        let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 2)
+        // Below the Dock's window level, so effects fall over apps but behind the Dock,
+        // or on the desktop only, behind every window.
+        let level = config.behindWindows
+            ? NSWindow.Level.behindWindows
+            : NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 2)
         window = OverlayWindow(level: level)
         window.setFrame(screen.frame, display: false)
         view = AnimationView(fps: 60)
@@ -128,7 +134,7 @@ final class SnowOverlay {
             scene = FireworksField(size: size, style: config.style, colors: colors, scale: scale)
         } else {
             scene = SnowField(size: size, origin: screen.frame.origin, style: config.style,
-                              kind: config.kind, scale: scale)
+                              kind: config.kind, scale: scale, colors: colors)
         }
         scene.layer.frame = CGRect(origin: .zero, size: size)
         view.layer?.addSublayer(scene.layer)
@@ -142,6 +148,18 @@ final class SnowOverlay {
     func setLedges(_ ledges: [WindowLedge]) { scene.setLedges(ledges) }
     func setPowerSaving(_ saving: Bool) { view.setFPS(saving ? 30 : 60) }
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }
+
+    /// Steps aside while an app is full screen, keeping the snow where it lies.
+    func setSuspended(_ suspended: Bool) {
+        if suspended != isSuspended {
+            isSuspended = suspended
+            view.setPaused(suspended)
+            if !suspended { window.orderFrontRegardless() }
+        }
+        // Rebuilding the lights brings the window back, so check every time.
+        if suspended, window.isVisible { window.orderOut(nil) }
+    }
+    private var isSuspended = false
 
     private func tick(_ link: CADisplayLink) {
         guard !finished else { return }
@@ -327,6 +345,8 @@ final class SnowField: ParticleScene {
     private var driftList: [Drift] = []
     private let driftGroup = CALayer()
     private var style: SnowStyle
+    /// The lights' colours, for coloured snow.
+    private var colours: [NSColor]
     private let kind: ParticleKind
     private let size: CGSize
     private let origin: CGPoint
@@ -353,10 +373,11 @@ final class SnowField: ParticleScene {
     /// Angle of repose: no slope steeper than about 31°.
     private let maxStep = Drift.column * 0.6
 
-    init(size: CGSize, origin: CGPoint, style: SnowStyle, kind: ParticleKind, scale: CGFloat) {
+    init(size: CGSize, origin: CGPoint, style: SnowStyle, kind: ParticleKind, scale: CGFloat, colors: [NSColor] = []) {
         self.size = size
         self.origin = origin
         self.style = style
+        self.colours = colors
         self.kind = kind
         self.scale = scale
         layer.masksToBounds = true
@@ -375,10 +396,19 @@ final class SnowField: ParticleScene {
     }
 
     func update(style: SnowStyle, colors: [NSColor]) {
-        guard style != self.style else { return }
+        // A new flake style or colour means drawing every flake afresh.
+        let newLook = style.flakeShape != self.style.flakeShape || style.colourful != self.style.colourful
+            || (style.colourful && colors.map(\.hexString) != colours.map(\.hexString))
+        guard style != self.style || newLook else { return }
         self.style = style
+        colours = colors
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        if newLook {
+            for f in flakes { f.layer.removeFromSuperlayer() }
+            flakes.removeAll()
+            syncFlakeCount(initial: true)
+        }
         syncFlakeCount(initial: false)
         for f in flakes { applyLook(f) }
         syncGround()
@@ -427,7 +457,8 @@ final class SnowField: ParticleScene {
             flakes.removeLast().layer.removeFromSuperlayer()
         }
         while flakes.count < target {
-            let f = makeFlake(crystal: kind != .snow || Double.random(in: 0...1) < 0.14, initial: initial)
+            let f = makeFlake(crystal: kind != .snow || Double.random(in: 0...1) < style.flakeShape.shapedShare,
+                              initial: initial)
             layer.addSublayer(f.layer)
             applyLook(f)
             flakes.append(f)
@@ -439,7 +470,12 @@ final class SnowField: ParticleScene {
         switch kind {
         case .leaves: l.contents = SnowArt.shared.leaves.randomElement()
         case .hearts: l.contents = SnowArt.shared.hearts.randomElement()
-        case .snow, .fireworks: l.contents = crystal ? SnowArt.shared.crystal : SnowArt.shared.dot
+        case .snow, .fireworks:
+            var image = crystal ? SnowArt.shared.image(for: style.flakeShape) : SnowArt.shared.dot
+            if kind == .snow, style.colourful, let tint = colours.randomElement() {
+                image = SnowArt.shared.tinted(image, tint)
+            }
+            l.contents = image
         }
         l.contentsScale = scale
         let startY = initial
@@ -1113,8 +1149,39 @@ final class SnowArt {
 
     let dot: CGImage
     let crystal: CGImage
+    let star: CGImage
+    let plate: CGImage
     let leaves: [CGImage]
     let hearts: [CGImage]
+    private var tints: [String: CGImage] = [:]
+
+    /// A shaped flake in the chosen style. "Soft" snow uses the crystal for its few shaped flakes.
+    func image(for shape: FlakeShape) -> CGImage {
+        switch shape {
+        case .soft, .crystal: return crystal
+        case .star: return star
+        case .plate: return plate
+        case .mixed: return [crystal, star, plate].randomElement()!
+        }
+    }
+
+    /// A flake in a pale version of one of the lights' colours, so it still reads as snow.
+    func tinted(_ image: CGImage, _ colour: NSColor) -> CGImage {
+        let key = "\(ObjectIdentifier(image).hashValue)-\(colour.hexString)"
+        if let hit = tints[key] { return hit }
+        let w = image.width, h = image.height
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+        let rect = CGRect(x: 0, y: 0, width: w, height: h)
+        ctx.draw(image, in: rect)
+        ctx.setBlendMode(.sourceIn)
+        ctx.setFillColor(colour.mixed(with: .white, 0.3).cgColor)
+        ctx.fill(rect)
+        let result = ctx.makeImage() ?? image
+        tints[key] = result
+        return result
+    }
 
     private init() {
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -1156,6 +1223,59 @@ final class SnowArt {
             c.restoreGState()
         }
         crystal = c.makeImage()!
+
+        // Stellar plate: a six-pointed star with a paler hexagon in the middle.
+        let s = canvas(96)
+        s.translateBy(x: 48, y: 48)
+        let starPath = CGMutablePath()
+        for i in 0..<12 {
+            let r: CGFloat = i.isMultiple(of: 2) ? 44 : 19
+            let a = CGFloat(i) * .pi / 6 + .pi / 2
+            let pt = CGPoint(x: cos(a) * r, y: sin(a) * r)
+            if i == 0 { starPath.move(to: pt) } else { starPath.addLine(to: pt) }
+        }
+        starPath.closeSubpath()
+        s.addPath(starPath)
+        s.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.92))
+        s.fillPath()
+        s.setStrokeColor(CGColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 0.9))
+        s.setLineWidth(2)
+        for i in 0..<6 {
+            let a = CGFloat(i) * .pi / 3 + .pi / 2
+            s.move(to: .zero)
+            s.addLine(to: CGPoint(x: cos(a) * 36, y: sin(a) * 36))
+        }
+        s.strokePath()
+        star = s.makeImage()!
+
+        // Hexagonal plate with an inner ring and spokes.
+        let p = canvas(96)
+        p.translateBy(x: 48, y: 48)
+        func hexagon(_ r: CGFloat) -> CGPath {
+            let h = CGMutablePath()
+            for i in 0..<6 {
+                let a = CGFloat(i) * .pi / 3 + .pi / 6
+                let pt = CGPoint(x: cos(a) * r, y: sin(a) * r)
+                if i == 0 { h.move(to: pt) } else { h.addLine(to: pt) }
+            }
+            h.closeSubpath()
+            return h
+        }
+        p.addPath(hexagon(40))
+        p.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.85))
+        p.fillPath()
+        p.setStrokeColor(CGColor(srgbRed: 0.84, green: 0.9, blue: 1, alpha: 0.95))
+        p.setLineWidth(2.5)
+        p.addPath(hexagon(25))
+        p.strokePath()
+        p.setLineWidth(2)
+        for i in 0..<6 {
+            let a = CGFloat(i) * .pi / 3 + .pi / 6
+            p.move(to: .zero)
+            p.addLine(to: CGPoint(x: cos(a) * 34, y: sin(a) * 34))
+        }
+        p.strokePath()
+        plate = p.makeImage()!
 
         // Autumn leaves: a pointed oval with a stem and a paler middle vein.
         leaves = ["#E8742A", "#C8401E", "#E8B23A", "#9A5B2A"].compactMap { hex in

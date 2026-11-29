@@ -83,6 +83,9 @@ final class AnimationView: NSView {
         link?.invalidate()
         link = nil
     }
+
+    /// Stops calling back without forgetting anything, to save energy while hidden.
+    func setPaused(_ paused: Bool) { link?.isPaused = paused }
 }
 
 extension CADisplayLink {
@@ -126,6 +129,18 @@ final class LightsOverlay {
     }
 
     func hide() { window.orderOut(nil) }
+
+    /// Steps aside while an app is full screen, keeping its place.
+    func setSuspended(_ suspended: Bool) {
+        if suspended != isSuspended {
+            isSuspended = suspended
+            view.setPaused(suspended)
+            if !suspended { window.orderFrontRegardless() }
+        }
+        // Rebuilding the lights brings the window back, so check every time.
+        if suspended, window.isVisible { window.orderOut(nil) }
+    }
+    private var isSuspended = false
 
     func setPowerSaving(_ saving: Bool) { view.setFPS(saving ? 15 : 30) }
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }

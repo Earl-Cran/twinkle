@@ -72,7 +72,7 @@ enum Palette: String, CaseIterable, Codable, Identifiable {
 // MARK: - Bulbs, themes and effects
 
 enum BulbStyle: String, CaseIterable, Codable, Identifiable {
-    case classic, fairy, festoon, icicle, star
+    case classic, fairy, festoon, icicle, star, heart, snowflake, pumpkin, starOfDavid, year
 
     var id: String { rawValue }
 
@@ -83,7 +83,18 @@ enum BulbStyle: String, CaseIterable, Codable, Identifiable {
         case .festoon: return "Festoon"
         case .icicle: return "Icicles"
         case .star: return "Stars"
+        case .heart: return "Hearts"
+        case .snowflake: return "Snowflakes"
+        case .pumpkin: return "Pumpkins"
+        case .starOfDavid: return "Stars of David"
+        case .year: return "New Year (\(BulbStyle.yearText))"
         }
+    }
+
+    /// The year the "New Year" bulbs spell out: next year during December, otherwise this one.
+    static var yearText: String {
+        let c = Calendar.current.dateComponents([.year, .month], from: Date())
+        return String((c.year ?? 2027) + ((c.month ?? 1) == 12 ? 1 : 0))
     }
 }
 
@@ -134,6 +145,18 @@ enum Theme: String, CaseIterable, Codable, Identifiable {
         case .hanukkah: return .hanukkah
         case .diwali: return .diwali
         case .valentines: return .valentines
+        }
+    }
+
+    /// The bulbs that suit the theme; picking the theme puts these on the lights.
+    var bulbStyle: BulbStyle {
+        switch self {
+        case .christmas: return .classic
+        case .halloween: return .pumpkin
+        case .newYear: return .year
+        case .hanukkah: return .starOfDavid
+        case .diwali: return .festoon
+        case .valentines: return .heart
         }
     }
 
@@ -211,6 +234,26 @@ extension StrandStyle {
     }
 }
 
+/// How snowflakes are drawn.
+enum FlakeShape: String, CaseIterable, Codable, Identifiable {
+    case soft, crystal, star, plate, mixed
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .soft: return "Soft"
+        case .crystal: return "Crystals"
+        case .star: return "Stars"
+        case .plate: return "Plates"
+        case .mixed: return "Mixed"
+        }
+    }
+
+    /// The share of flakes drawn as a shape; the rest are small soft dots, for depth.
+    var shapedShare: Double { self == .soft ? 0.14 : 0.6 }
+}
+
 struct SnowStyle: Codable, Equatable {
     var amount: Double = 0.5        // 0.05 ... 1
     var flakeSize: Double = 1.0     // 0.5 ... 2
@@ -224,12 +267,15 @@ struct SnowStyle: Codable, Equatable {
     var gusts: Bool = true
     var robin: Bool = true
     var snowman: Bool = true
+    var flakeShape: FlakeShape = .soft
+    /// Snow in the lights' colours.
+    var colourful: Bool = false
 
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case amount, flakeSize, speed, wind, interactsWithPointer, settlesOnWindows, drift
-        case groundSnow, groundDepth, gusts, robin, snowman
+        case groundSnow, groundDepth, gusts, robin, snowman, flakeShape, colourful
     }
 
     // Tolerant decoding, so settings saved by older versions keep their values.
@@ -248,6 +294,8 @@ struct SnowStyle: Codable, Equatable {
         gusts = try c.decodeIfPresent(Bool.self, forKey: .gusts) ?? d.gusts
         robin = try c.decodeIfPresent(Bool.self, forKey: .robin) ?? d.robin
         snowman = try c.decodeIfPresent(Bool.self, forKey: .snowman) ?? d.snowman
+        flakeShape = (try? c.decodeIfPresent(FlakeShape.self, forKey: .flakeShape)) ?? d.flakeShape
+        colourful = try c.decodeIfPresent(Bool.self, forKey: .colourful) ?? d.colourful
     }
 }
 
@@ -284,6 +332,13 @@ struct Prefs: Codable, Equatable {
     var senderName = ""
     /// Get test versions before everyone else. Off unless switched on, on each Mac.
     var betaUpdates = false
+    /// Lights and effects can sit behind app windows, on the desktop only.
+    var lightsBehindWindows = false
+    var effectsBehindWindows = false
+    /// Hide everything while an app fills the screen (a film, a slideshow).
+    var pauseInFullScreen = true
+    /// Paused by hand until this time; `distantFuture` means until resumed.
+    var pausedUntil: Date?
 
     init() {}
 
@@ -292,6 +347,7 @@ struct Prefs: Codable, Equatable {
         case energySaver, dimAtNight, sparkleOnHour, theme, autoTheme, snowFollowsWeather, place
         case newYearShow, hotKeys, colourfulIcon, autoUpdate
         case twinkleCode, senderName, betaUpdates
+        case lightsBehindWindows, effectsBehindWindows, pauseInFullScreen, pausedUntil
     }
 
     init(from decoder: Decoder) throws {
@@ -317,6 +373,10 @@ struct Prefs: Codable, Equatable {
         twinkleCode = try? c.decodeIfPresent(String.self, forKey: .twinkleCode)
         senderName = try c.decodeIfPresent(String.self, forKey: .senderName) ?? d.senderName
         betaUpdates = try c.decodeIfPresent(Bool.self, forKey: .betaUpdates) ?? d.betaUpdates
+        lightsBehindWindows = try c.decodeIfPresent(Bool.self, forKey: .lightsBehindWindows) ?? d.lightsBehindWindows
+        effectsBehindWindows = try c.decodeIfPresent(Bool.self, forKey: .effectsBehindWindows) ?? d.effectsBehindWindows
+        pauseInFullScreen = try c.decodeIfPresent(Bool.self, forKey: .pauseInFullScreen) ?? d.pauseInFullScreen
+        pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
     }
 }
 
@@ -384,7 +444,26 @@ final class AppSettings: ObservableObject {
         prefs.theme = theme
         prefs.autoTheme = false
         menuBar.palette = theme.palette
+        menuBar.bulbStyle = theme.bulbStyle
     }
+
+    // MARK: Pausing
+
+    var isPaused: Bool { (prefs.pausedUntil ?? .distantPast) > Date() }
+
+    /// Pauses for some minutes, or until resumed when nil.
+    func pause(minutes: Int?) {
+        prefs.pausedUntil = minutes.map { Date().addingTimeInterval(Double($0) * 60) } ?? .distantFuture
+    }
+
+    /// Pauses until 7 o'clock tomorrow morning.
+    func pauseUntilTomorrow() {
+        let cal = Calendar.current
+        let tomorrow = cal.date(byAdding: .day, value: 1, to: cal.startOfDay(for: Date())) ?? Date()
+        prefs.pausedUntil = cal.date(bySettingHour: 7, minute: 0, second: 0, of: tomorrow)
+    }
+
+    func resume() { prefs.pausedUntil = nil }
 
     /// The theme in force right now.
     var currentTheme: Theme {

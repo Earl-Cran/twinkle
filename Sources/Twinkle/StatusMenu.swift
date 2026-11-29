@@ -111,6 +111,34 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(note(conditions.weatherSummary, symbol: "cloud.snow"))
         }
 
+        if let until = prefs.pausedUntil, settings.isPaused {
+            let when = until == .distantFuture ? "Paused" : "Paused until \(Self.timeText(until))"
+            menu.addItem(note(when, symbol: "pause.circle"))
+            let resume = NSMenuItem(title: "Resume", action: #selector(resumeAll), keyEquivalent: "")
+            resume.target = self
+            resume.image = symbol("play.fill")
+            menu.addItem(resume)
+        } else {
+            let pauses = NSMenu()
+            for (title, minutes) in [("For 30 Minutes", 30), ("For 1 Hour", 60), ("For 2 Hours", 120)] {
+                let i = NSMenuItem(title: title, action: #selector(pauseFor(_:)), keyEquivalent: "")
+                i.target = self
+                i.tag = minutes
+                pauses.addItem(i)
+            }
+            let tomorrow = NSMenuItem(title: "Until Tomorrow Morning", action: #selector(pauseUntilTomorrow), keyEquivalent: "")
+            tomorrow.target = self
+            pauses.addItem(tomorrow)
+            let forever = NSMenuItem(title: "Until I Resume", action: #selector(pauseFor(_:)), keyEquivalent: "")
+            forever.target = self
+            forever.tag = 0
+            pauses.addItem(forever)
+            let pauseItem = NSMenuItem(title: "Pause", action: nil, keyEquivalent: "")
+            pauseItem.submenu = pauses
+            pauseItem.image = symbol("pause")
+            menu.addItem(pauseItem)
+        }
+
         menu.addItem(.separator())
         menu.addItem(NSMenuItem.sectionHeader(title: "Style"))
 
@@ -247,10 +275,24 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func toggleEffect() { settings.snowEnabled.toggle() }
     @objc private func toggleAutoTheme() {
         settings.prefs.autoTheme.toggle()
-        if settings.prefs.autoTheme { settings.menuBar.palette = settings.currentTheme.palette }
+        if settings.prefs.autoTheme {
+            settings.menuBar.palette = settings.currentTheme.palette
+            settings.menuBar.bulbStyle = settings.currentTheme.bulbStyle
+        }
     }
     @objc private func showSettings() { openSettings() }
     @objc private func showUpdate() { Updater.shared.offer() }
+    @objc private func pauseFor(_ sender: NSMenuItem) { settings.pause(minutes: sender.tag > 0 ? sender.tag : nil) }
+    @objc private func pauseUntilTomorrow() { settings.pauseUntilTomorrow() }
+    @objc private func resumeAll() { settings.resume() }
+
+    private static func timeText(_ date: Date) -> String {
+        let f = DateFormatter()
+        f.timeStyle = .short
+        f.dateStyle = Calendar.current.isDateInToday(date) ? .none : .short
+        f.doesRelativeDateFormatting = true
+        return f.string(from: date)
+    }
     @objc private func checkForUpdates() { Updater.shared.checkNow(report: true) }
     @objc private func sendTwinkle() {
         TwinkleLink.shared.send(name: settings.prefs.senderName)

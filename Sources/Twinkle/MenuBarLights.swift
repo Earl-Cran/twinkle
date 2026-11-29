@@ -8,6 +8,13 @@ struct LightsConfig: Equatable {
     var colors: [String]
     /// 1 = full brightness; lower late at night.
     var dim: Double
+    /// On the desktop only, behind app windows.
+    var behindWindows = false
+}
+
+extension NSWindow.Level {
+    /// Just above the desktop icons, below every app window.
+    static let behindWindows = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 }
 
 /// Hangs a string of lights under the menu bar on each display.
@@ -23,7 +30,8 @@ final class MenuBarLights: NSObject {
         super.init()
     }
 
-    func refresh(config: LightsConfig, powerSaving: Bool, hidden: Bool, sparkleOnHour: Bool, force: Bool = false) {
+    func refresh(config: LightsConfig, powerSaving: Bool, hidden: Bool, sparkleOnHour: Bool,
+                 suspended: Bool = false, force: Bool = false) {
         scheduleSparkle(sparkleOnHour && config.enabled)
 
         if force || config != last {
@@ -33,6 +41,7 @@ final class MenuBarLights: NSObject {
         for overlay in overlays.values {
             overlay.setPowerSaving(powerSaving)
             overlay.hideFromCapture(hidden)
+            overlay.setSuspended(suspended)
         }
     }
 
@@ -54,6 +63,7 @@ final class MenuBarLights: NSObject {
             guard let id = screen.displayID else { continue }
             keep.insert(id)
             let overlay = overlays[id] ?? LightsOverlay(level: .statusBar)
+            overlay.window.level = config.behindWindows ? .behindWindows : .statusBar
             overlays[id] = overlay
             configure(overlay, on: screen, config: config)
         }

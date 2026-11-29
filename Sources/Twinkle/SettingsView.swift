@@ -164,6 +164,8 @@ private struct LightsTab: View {
                 Toggle("Hang lights from the menu bar", isOn: $settings.menuBarEnabled)
                 Toggle("On every display", isOn: $settings.allDisplays)
                     .disabled(!settings.menuBarEnabled)
+                Toggle("Only on the desktop, behind windows", isOn: $settings.prefs.lightsBehindWindows)
+                    .disabled(!settings.menuBarEnabled)
             }
 
             Section {
@@ -178,13 +180,16 @@ private struct LightsTab: View {
                     get: { settings.prefs.autoTheme },
                     set: { on in
                         settings.prefs.autoTheme = on
-                        if on { settings.menuBar.palette = settings.currentTheme.palette }
+                        if on {
+                            settings.menuBar.palette = settings.currentTheme.palette
+                            settings.menuBar.bulbStyle = settings.currentTheme.bulbStyle
+                        }
                     }
                 ))
             } header: {
                 Text("Theme")
             } footer: {
-                Text("A theme sets the light colours and what falls from the sky. Changing with the calendar switches to Halloween (from 15 October), New Year's Eve and Valentine's Day by itself. Pick Hanukkah and Diwali by hand, as their dates move each year.")
+                Text("A theme sets the light colours, the bulbs and what falls from the sky. Changing with the calendar switches to Halloween (from 15 October), New Year's Eve and Valentine's Day by itself. Pick Hanukkah and Diwali by hand, as their dates move each year.")
                     .foregroundStyle(.secondary)
             }
 
@@ -273,8 +278,9 @@ private struct EffectsTab: View {
         Form {
             Section {
                 Toggle(kind.toggleTitle, isOn: $settings.snowEnabled)
+                Toggle("Only on the desktop, behind windows", isOn: $settings.prefs.effectsBehindWindows)
             } footer: {
-                Text("What falls depends on the theme: snow, leaves, hearts or fireworks. You can also switch it from the menu bar icon.")
+                Text("What falls depends on the theme: snow, leaves, hearts or fireworks. You can also switch it from the menu bar icon. On the desktop only, nothing settles on windows.")
                     .foregroundStyle(.secondary)
             }
 
@@ -285,6 +291,12 @@ private struct EffectsTab: View {
                 SliderRow(title: "Wind", value: $settings.snow.wind, range: -1...1) { v in
                     abs(v) < 0.05 ? "Calm" : (v < 0 ? "← \(Int(abs(v) * 100))" : "\(Int(v * 100)) →")
                 }
+                if kind == .snow {
+                    Picker("Snowflakes", selection: $settings.snow.flakeShape) {
+                        ForEach(FlakeShape.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Snow in the lights' colours", isOn: $settings.snow.colourful)
+                }
                 if kind != .fireworks {
                     Toggle("Swirls away from the pointer", isOn: $settings.snow.interactsWithPointer)
                     Toggle("Shake the pointer for a gust of wind", isOn: $settings.snow.gusts)
@@ -293,6 +305,7 @@ private struct EffectsTab: View {
 
             Section {
                 Toggle("Snow settles on top of windows", isOn: $settings.snow.settlesOnWindows)
+                    .disabled(settings.prefs.effectsBehindWindows)
                 SliderRow(title: "Drift depth", value: $settings.snow.drift, range: 4...30) { String(format: "%.0f pt", $0) }
                     .disabled(!settings.snow.settlesOnWindows)
                 Toggle("Snow builds up along the bottom of the screen", isOn: $settings.snow.groundSnow)
@@ -445,7 +458,8 @@ private struct GeneralTab: View {
                                 let away = NSEvent.modifierFlags.contains(.option)
                                 NotificationCenter.default.post(
                                     name: .twinkleReceived, object: settings.prefs.senderName,
-                                    userInfo: away ? ["count": 3, "sent": Date().addingTimeInterval(-2 * 3600)] : nil)
+                                    userInfo: away ? ["count": 3, "sent": Date().addingTimeInterval(-2 * 3600), "preview": true]
+                                                   : ["preview": true])
                             }
                             .glassButton()
                             .help("See what a twinkle looks like when it arrives, on this Mac only. Hold Option to see twinkles that waited while the Mac was off.")
@@ -471,7 +485,7 @@ private struct GeneralTab: View {
                 } header: {
                     Text("Send a twinkle")
                 } footer: {
-                    Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. If the other Mac is off, asleep or locked, the twinkle waits for up to 12 hours and appears as soon as someone's there to see it. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
+                    Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. If the other Mac is off, asleep or locked, the twinkle waits for up to 12 hours and appears as soon as someone's there to see it. You'll get a little note when it's been seen, and they can send one straight back. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -498,12 +512,13 @@ private struct GeneralTab: View {
                     Toggle("Christmas countdown in the menu", isOn: $settings.prefs.showCountdown)
                     Toggle("Hide from screen sharing and screenshots", isOn: $settings.prefs.hideFromCapture)
                     Toggle("Save energy on battery", isOn: $settings.prefs.energySaver)
+                Toggle("Step aside while an app is full screen", isOn: $settings.prefs.pauseInFullScreen)
                     Toggle("Open Twinkle when you log in", isOn: Binding(
                         get: { status.launchAtLogin },
                         set: { status.setLaunchAtLogin($0) }
                     ))
                 } footer: {
-                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode.")
+                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode. Stepping aside hides Twinkle during full-screen films, games and slideshows, then brings it back where it was.")
                         .foregroundStyle(.secondary)
                 }
 

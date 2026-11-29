@@ -62,6 +62,9 @@ jobs:
           echo "Architectures: $(lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle)"
           lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle | grep -q x86_64
           lipo -archs build/Twinkle.app/Contents/MacOS/Twinkle | grep -q arm64
+          # Shortcuts only lists Twinkle's actions if the index made by build.sh is in the app.
+          test -f build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata
+          echo "Shortcuts index: $(wc -c < build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata) bytes"
 
       - name: Keep the build log
         if: always()

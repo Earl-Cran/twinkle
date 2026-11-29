@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(hotKeyPressed(_:)), name: .twinkleHotKey, object: nil)
         center.addObserver(self, selector: #selector(previewNewYear), name: .twinklePreviewNewYear, object: nil)
         center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
+        center.addObserver(self, selector: #selector(twinkleSeen(_:)), name: .twinkleSeen, object: nil)
 
         Updater.shared.start()
 
@@ -86,8 +87,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let name = note.object as? String ?? ""
         let count = note.userInfo?["count"] as? Int ?? 1
         let sent = note.userInfo?["sent"] as? Date
+        let back = note.userInfo?["back"] as? Bool ?? false
+        let preview = note.userInfo?["preview"] as? Bool ?? false
         menuBarLights.heartbeat()
-        heartBurst.show(from: name, count: count, sent: sent, hidden: settings.prefs.hideFromCapture)
+        heartBurst.show(from: name, count: count, sent: sent, back: back, preview: preview,
+                        hidden: settings.prefs.hideFromCapture)
+    }
+
+    @objc private func twinkleSeen(_ note: Notification) {
+        let name = note.object as? String ?? ""
+        let seen = note.userInfo?["seen"] as? Date ?? Date()
+        heartBurst.showSeen(by: name, at: seen, hidden: settings.prefs.hideFromCapture)
     }
 
     @objc private func screensChanged() {
@@ -103,14 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let colours = settings.colors(for: settings.menuBar.palette).map(\.hexString)
 
         let lights = LightsConfig(
-            enabled: settings.menuBarEnabled && conditions.scheduleActive,
+            enabled: settings.menuBarEnabled && conditions.scheduleActive && !conditions.paused,
             allDisplays: settings.allDisplays,
             style: settings.menuBar,
             colors: colours,
-            dim: prefs.dimAtNight && conditions.isNight ? 0.45 : 1
+            dim: prefs.dimAtNight && conditions.isNight ? 0.45 : 1,
+            behindWindows: prefs.lightsBehindWindows
         )
         menuBarLights.refresh(config: lights, powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture,
-                              sparkleOnHour: prefs.sparkleOnHour, force: force)
+                              sparkleOnHour: prefs.sparkleOnHour, suspended: conditions.fullScreenApp, force: force)
         newYear.configure(enabled: prefs.newYearShow, hidden: prefs.hideFromCapture)
         TwinkleLink.shared.configure(code: prefs.twinkleCode)
         HotKeys.setEnabled(prefs.hotKeys)
@@ -125,9 +136,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             style.wind = conditions.weatherWind
         }
         snow.refresh(
-            config: EffectsConfig(enabled: settings.snowEnabled || weatherSnow, style: style, kind: kind, colors: colours),
+            config: EffectsConfig(enabled: (settings.snowEnabled || weatherSnow) && !conditions.paused,
+                                  style: style, kind: kind, colors: colours, behindWindows: prefs.effectsBehindWindows),
             powerSaving: conditions.powerSaving,
             hidden: prefs.hideFromCapture,
+            suspended: conditions.fullScreenApp,
             force: force
         )
 

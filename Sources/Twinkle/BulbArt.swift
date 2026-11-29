@@ -12,7 +12,10 @@ struct BulbGeometry {
         case .classic: return length * 0.64
         case .fairy, .icicle: return length * 0.42
         case .festoon: return length * 0.78
-        case .star: return length * 0.95
+        case .star, .starOfDavid, .snowflake: return length * 0.95
+        case .heart: return length * 0.9
+        case .pumpkin: return length * 0.98
+        case .year: return length * 1.55
         }
     }
 
@@ -21,7 +24,10 @@ struct BulbGeometry {
         case .classic: return length
         case .fairy, .icicle: return length * 0.42
         case .festoon: return length * 0.78
-        case .star: return length * 0.95
+        case .star, .starOfDavid, .snowflake: return length * 0.95
+        case .heart: return length * 0.84
+        case .pumpkin: return length * 0.8
+        case .year: return length * 0.62
         }
     }
 
@@ -30,7 +36,8 @@ struct BulbGeometry {
         case .classic: return length * 0.34
         case .festoon: return length * 0.3
         case .fairy, .icicle: return length * 0.12
-        case .star: return length * 0.14
+        case .star, .starOfDavid, .snowflake, .heart, .year: return length * 0.14
+        case .pumpkin: return length * 0.18
         }
     }
 
@@ -39,9 +46,13 @@ struct BulbGeometry {
         case .classic: return length * 0.44
         case .festoon: return length * 0.36
         case .fairy, .icicle: return length * 0.16
-        case .star: return length * 0.18
+        case .star, .starOfDavid, .snowflake, .heart, .year: return length * 0.18
+        case .pumpkin: return length * 0.14
         }
     }
+
+    /// Wide bulbs need a little more room between them.
+    var minSpacing: CGFloat { style == .year ? glassWidth + 4 : 6 }
 
     var glowSize: CGFloat {
         switch style {
@@ -75,7 +86,8 @@ final class BulbArt {
     private let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
     func images(for color: NSColor, geometry: BulbGeometry) -> Images {
-        let key = "\(color.hexString)-\(geometry.style.rawValue)-\(Int((geometry.length * 10).rounded()))"
+        let year = geometry.style == .year ? "-\(BulbStyle.yearText)" : ""
+        let key = "\(color.hexString)-\(geometry.style.rawValue)\(year)-\(Int((geometry.length * 10).rounded()))"
         if let hit = cache[key] { return hit }
 
         let style = geometry.style
@@ -143,6 +155,61 @@ final class BulbArt {
             return p
         case .fairy, .icicle, .festoon:
             return CGPath(ellipseIn: CGRect(x: 0, y: 0, width: w, height: l), transform: nil)
+        case .heart:
+            // Point at the bottom, lobes either side of the socket.
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: w / 2, y: 0))
+            p.addCurve(to: CGPoint(x: 0, y: l * 0.66),
+                       control1: CGPoint(x: w * 0.36, y: l * 0.16), control2: CGPoint(x: 0, y: l * 0.38))
+            p.addCurve(to: CGPoint(x: w / 2, y: l * 0.8),
+                       control1: CGPoint(x: 0, y: l * 0.98), control2: CGPoint(x: w * 0.42, y: l * 0.99))
+            p.addCurve(to: CGPoint(x: w, y: l * 0.66),
+                       control1: CGPoint(x: w * 0.58, y: l * 0.99), control2: CGPoint(x: w, y: l * 0.98))
+            p.addCurve(to: CGPoint(x: w / 2, y: 0),
+                       control1: CGPoint(x: w, y: l * 0.38), control2: CGPoint(x: w * 0.64, y: l * 0.16))
+            p.closeSubpath()
+            return p
+        case .snowflake:
+            // Six arms, each with a pair of side branches, drawn as one solid shape.
+            let c = CGPoint(x: w / 2, y: l / 2)
+            let r = min(w, l) / 2 * 0.9
+            let arms = CGMutablePath()
+            for i in 0..<6 {
+                let a = CGFloat(i) * .pi / 3 + .pi / 2
+                arms.move(to: c)
+                arms.addLine(to: CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r))
+                let b = CGPoint(x: c.x + cos(a) * r * 0.56, y: c.y + sin(a) * r * 0.56)
+                for side in [-1.0, 1.0] as [CGFloat] {
+                    let ba = a + side * .pi / 4
+                    arms.move(to: b)
+                    arms.addLine(to: CGPoint(x: b.x + cos(ba) * r * 0.32, y: b.y + sin(ba) * r * 0.32))
+                }
+            }
+            return arms.copy(strokingWithWidth: r * 0.22, lineCap: .round, lineJoin: .round, miterLimit: 4)
+                .normalized(using: .winding)
+        case .pumpkin:
+            // Three overlapping lobes.
+            let p = CGMutablePath()
+            p.addEllipse(in: CGRect(x: 0, y: l * 0.04, width: w * 0.56, height: l * 0.88))
+            p.addEllipse(in: CGRect(x: w * 0.44, y: l * 0.04, width: w * 0.56, height: l * 0.88))
+            p.addEllipse(in: CGRect(x: w * 0.2, y: 0, width: w * 0.6, height: l))
+            return p.normalized(using: .winding)
+        case .starOfDavid:
+            // Two interlocking triangles.
+            let p = CGMutablePath()
+            let c = CGPoint(x: w / 2, y: l / 2)
+            let r = min(w, l) / 2
+            for start in [CGFloat.pi / 2, -CGFloat.pi / 2] {
+                for k in 0..<3 {
+                    let a = start + CGFloat(k) * 2 * .pi / 3
+                    let pt = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+                    if k == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+                }
+                p.closeSubpath()
+            }
+            return p.normalized(using: .winding)
+        case .year:
+            return yearPath(width: w, length: l)
         case .star:
             // Five points, one pointing down (away from the socket).
             let p = CGMutablePath()
@@ -160,15 +227,50 @@ final class BulbArt {
         }
     }
 
+    /// The year in heavy rounded digits, centred in a w × l box.
+    private static func yearPath(width w: CGFloat, length l: CGFloat) -> CGPath {
+        var font = NSFont.systemFont(ofSize: 100, weight: .black)
+        if let rounded = font.fontDescriptor.withDesign(.rounded) {
+            font = NSFont(descriptor: rounded, size: 100) ?? font
+        }
+        let ctFont = font as CTFont
+        let chars = Array(BulbStyle.yearText.utf16)
+        var glyphs = [CGGlyph](repeating: 0, count: chars.count)
+        CTFontGetGlyphsForCharacters(ctFont, chars, &glyphs, chars.count)
+        var advances = [CGSize](repeating: .zero, count: glyphs.count)
+        CTFontGetAdvancesForGlyphs(ctFont, .horizontal, glyphs, &advances, glyphs.count)
+        let text = CGMutablePath()
+        var x: CGFloat = 0
+        for (glyph, advance) in zip(glyphs, advances) {
+            if let outline = CTFontCreatePathForGlyph(ctFont, glyph, nil) {
+                text.addPath(outline, transform: CGAffineTransform(translationX: x, y: 0))
+            }
+            x += advance.width
+        }
+        let box = text.boundingBoxOfPath
+        guard box.width > 0, box.height > 0 else { return CGPath(rect: CGRect(x: 0, y: 0, width: w, height: l), transform: nil) }
+        let s = min(w / box.width, l / box.height)
+        var t = CGAffineTransform(translationX: (w - box.width * s) / 2, y: (l - box.height * s) / 2)
+            .scaledBy(x: s, y: s)
+            .translatedBy(x: -box.minX, y: -box.minY)
+        return text.copy(using: &t) ?? text
+    }
+
     private static func highlight(_ ctx: CGContext, _ style: BulbStyle, width w: CGFloat, length l: CGFloat, alpha: CGFloat) {
         ctx.setFillColor(NSColor.white.withAlphaComponent(alpha).cgColor)
         switch style {
         case .classic:
             ctx.fillEllipse(in: CGRect(x: w * 0.24, y: l * 0.46, width: w * 0.18, height: l * 0.34))
-        case .star:
+        case .star, .starOfDavid, .snowflake:
             ctx.fillEllipse(in: CGRect(x: w * 0.36, y: l * 0.5, width: w * 0.14, height: l * 0.14))
         case .fairy, .icicle, .festoon:
             ctx.fillEllipse(in: CGRect(x: w * 0.24, y: l * 0.52, width: w * 0.24, height: l * 0.24))
+        case .heart:
+            ctx.fillEllipse(in: CGRect(x: w * 0.18, y: l * 0.5, width: w * 0.18, height: l * 0.18))
+        case .pumpkin:
+            ctx.fillEllipse(in: CGRect(x: w * 0.3, y: l * 0.5, width: w * 0.14, height: l * 0.26))
+        case .year:
+            break   // the digits are too thin for a highlight
         }
     }
 

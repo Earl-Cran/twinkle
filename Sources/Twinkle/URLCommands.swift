@@ -8,7 +8,8 @@ import Foundation
 ///   twinkle://pattern/<steady|twinkle|chase|alternate|breathe|wave|sparkle>
 ///   twinkle://colours/<classic|warmWhite|coolWhite|candyCane|frost|retro|evergreen|halloween|champagne|hanukkah|diwali|valentines|custom>
 ///   twinkle://theme/<christmas|halloween|newYear|hanukkah|diwali|valentines|auto>
-///   twinkle://bulbs/<classic|fairy|festoon|icicle|star>
+///   twinkle://bulbs/<classic|fairy|festoon|icicle|star|heart|snowflake|pumpkin|starOfDavid|year>
+///   twinkle://pause/<minutes|tomorrow|forever>   twinkle://resume
 ///   twinkle://newyear/preview
 ///   twinkle://update
 ///   twinkle://send                    (send a twinkle to the paired Mac)
@@ -54,6 +55,7 @@ enum URLCommands {
             if arg.lowercased() == "auto" {
                 settings.prefs.autoTheme = true
                 settings.menuBar.palette = settings.currentTheme.palette
+                settings.menuBar.bulbStyle = settings.currentTheme.bulbStyle
             } else if let t = Theme.allCases.first(where: { $0.rawValue.lowercased() == arg.lowercased() }) {
                 settings.applyTheme(t)
             }
@@ -63,6 +65,16 @@ enum URLCommands {
             }
         case "effects", "fireworks", "leaves", "hearts":
             settings.snowEnabled = flag(settings.snowEnabled)
+        case "pause":
+            switch arg.lowercased() {
+            case "off", "stop", "resume": settings.resume()
+            case "tomorrow", "morning": settings.pauseUntilTomorrow()
+            case "toggle": if settings.isPaused { settings.resume() } else { settings.pause(minutes: 60) }
+            default:
+                if let minutes = Int(arg), minutes > 0 { settings.pause(minutes: minutes) } else { settings.pause(minutes: nil) }
+            }
+        case "resume":
+            settings.resume()
         case "newyear":
             NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
         case "send", "twinkle":

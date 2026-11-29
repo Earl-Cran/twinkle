@@ -14,6 +14,10 @@ final class Conditions: NSObject, ObservableObject {
     @Published private(set) var powerSaving = false
     @Published private(set) var daysToChristmas = 0
     @Published private(set) var isNight = false
+    /// Paused by hand (see AppSettings.pause).
+    @Published private(set) var paused = false
+    /// An app is filling a screen, so Twinkle steps aside.
+    @Published private(set) var fullScreenApp = false
     @Published private(set) var sunset: Date?
     @Published private(set) var weatherSnowing = false
     @Published private(set) var weatherAmount: Double = 0.5
@@ -38,7 +42,45 @@ final class Conditions: NSObject, ObservableObject {
         timer = Timer.scheduledTimer(timeInterval: 20, target: self, selector: #selector(tick),
                                      userInfo: nil, repeats: true)
         timer?.tolerance = 5
+        fullScreenTimer = Timer.scheduledTimer(timeInterval: 2, target: self, selector: #selector(checkFullScreen),
+                                               userInfo: nil, repeats: true)
+        fullScreenTimer?.tolerance = 0.5
         evaluate()
+    }
+
+    private var fullScreenTimer: Timer?
+
+    @objc private func checkFullScreen() {
+        let on = settings.prefs.pauseInFullScreen && Self.frontAppFillsAScreen()
+        if on != fullScreenApp { fullScreenApp = on }
+    }
+
+    /// True when the app in front has a window covering a whole display: a full-screen film,
+    /// game or slideshow. Uses window positions only, which needs no permission.
+    static func frontAppFillsAScreen() -> Bool {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                    kCGNullWindowID) as? [[String: Any]],
+              let primary = NSScreen.screens.first
+        else { return false }
+        // Window bounds use top-left coordinates from the primary display.
+        let displays = NSScreen.screens.map { s in
+            CGRect(x: s.frame.minX, y: primary.frame.maxY - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+        }
+        for w in list {
+            guard (w[kCGWindowOwnerPID as String] as? Int32) == front.processIdentifier,
+                  (w[kCGWindowLayer as String] as? Int ?? -1) >= 0,
+                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0.1,
+                  let dict = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: dict as CFDictionary)
+            else { continue }
+            if displays.contains(where: { abs($0.minX - r.minX) < 2 && abs($0.minY - r.minY) < 2
+                                          && abs($0.width - r.width) < 2 && abs($0.height - r.height) < 2 }) {
+                return true
+            }
+        }
+        return false
     }
 
     @objc private func tick() {
@@ -69,6 +111,13 @@ final class Conditions: NSObject, ObservableObject {
             let days = cal.dateComponents([.day], from: today, to: christmas).day ?? 0
             if days != daysToChristmas { daysToChristmas = days }
         }
+
+        // Paused by hand; a pause that has run out is cleared.
+        if let until = prefs.pausedUntil, until <= now {
+            settings.prefs.pausedUntil = nil
+        }
+        let isPaused = (settings.prefs.pausedUntil ?? .distantPast) > now
+        if isPaused != paused { paused = isPaused }
 
         // Night (for dimming)
         let hour = cal.component(.hour, from: now)
@@ -106,6 +155,7 @@ final class Conditions: NSObject, ObservableObject {
         let theme = settings.currentTheme
         if prefs.autoTheme, let last = lastTheme, last != theme {
             settings.menuBar.palette = theme.palette
+            settings.menuBar.bulbStyle = theme.bulbStyle
         }
         lastTheme = theme
     }

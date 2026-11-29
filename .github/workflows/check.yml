@@ -1,0 +1,20 @@
+name: Check
+
+# Builds any branch other than main and beta, to catch mistakes without publishing anything.
+on:
+  push:
+    branches-ignore: [main, beta]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (Apple silicon + Intel)
+        run: |
+          ./build.sh --universal
+          test -f build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata
+          echo "Shortcuts index: $(wc -c < build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata) bytes"
+      - name: Show errors
+        if: failure()
+        run: grep -E "error:|warning: " build/build.log | sed 's#.*Sources/#Sources/#' | sort -u | head -60 || true
