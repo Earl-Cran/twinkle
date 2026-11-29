@@ -39,9 +39,12 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 
 ## How new versions get published
 
-Every push to `main` is built on a GitHub Mac by `.github/workflows/release.yml`. When the number in `VERSION` is new, the workflow also publishes the app: it adds `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a GitHub release. Every copy of Twinkle then updates itself within a few hours, or straight away with **Check Now** in Settings › General.
+Every change is built on a GitHub Mac by `.github/workflows/release.yml`, for both Apple silicon and Intel.
 
-To publish a change, bump `VERSION` and push.
+- **Test versions** come from the `beta` branch. Each push becomes a GitHub pre-release numbered `<VERSION>.<build>`, e.g. `1.2.1.57`. Only copies with **Get test versions first** switched on (Settings › General › Updates, off by default) pick these up. Switching it off goes back to the latest normal version.
+- **Normal versions** come from `main`. When the number in `VERSION` is new, the workflow publishes `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a release. Every copy updates within a few hours, or straight away with **Check Now**.
+
+To try a change: push it to `beta`. To ship it: merge `beta` into `main` and bump `VERSION`.
 
 ## Building it yourself
 

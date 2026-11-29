@@ -1,12 +1,17 @@
 name: Build and publish
 
-# Builds Twinkle on a GitHub Mac for every change. When VERSION has a new number,
-# it also publishes the app: downloads/Twinkle-<version>.zip, latest.json (which every
-# copy of Twinkle checks for updates) and a GitHub release.
+# Builds Twinkle on a GitHub Mac (Apple silicon + Intel) for every change.
+#
+#   main branch  → normal versions. When VERSION has a new number, publishes
+#                  downloads/Twinkle-<version>.zip, latest.json and a release.
+#                  Every copy of Twinkle updates to these.
+#   beta branch  → test versions, numbered <VERSION>.<run>, e.g. 1.2.1.57, published
+#                  as GitHub pre-releases. Only copies with "Get test versions first"
+#                  switched on pick these up.
 
 on:
   push:
-    branches: [main]
+    branches: [main, beta]
     paths:
       - 'Sources/**'
       - 'Resources/**'
@@ -20,7 +25,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -29,16 +34,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read version
+      - name: Work out the version
         id: version
         run: |
-          VERSION="$(tr -d '[:space:]' < VERSION)"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [ -f "downloads/Twinkle-$VERSION.zip" ]; then
-            echo "published=true" >> "$GITHUB_OUTPUT"
-          else
+          BASE="$(tr -d '[:space:]' < VERSION)"
+          if [ "$GITHUB_REF_NAME" = "beta" ]; then
+            VERSION="$BASE.$GITHUB_RUN_NUMBER"
+            echo "$VERSION" > VERSION          # stamped into this build only, not committed
+            echo "channel=test" >> "$GITHUB_OUTPUT"
             echo "published=false" >> "$GITHUB_OUTPUT"
+          else
+            VERSION="$BASE"
+            echo "channel=normal" >> "$GITHUB_OUTPUT"
+            if [ -f "downloads/Twinkle-$VERSION.zip" ]; then
+              echo "published=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "published=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building Twinkle $VERSION"
 
       - name: Build (Apple silicon + Intel)
         run: |
@@ -55,8 +70,19 @@ jobs:
           path: build/build.log
           if-no-files-found: ignore
 
-      - name: Publish
-        if: steps.version.outputs.published == 'false'
+      - name: Publish test version
+        if: steps.version.outputs.channel == 'test'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Twinkle $VERSION (test)" \
+            --notes "Test version built from ${GITHUB_SHA::7} on the beta branch."
+
+      - name: Publish normal version
+        if: steps.version.outputs.channel == 'normal' && steps.version.outputs.published == 'false'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}

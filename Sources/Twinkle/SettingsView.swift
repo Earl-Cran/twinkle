@@ -417,6 +417,13 @@ private struct GeneralTab: View {
 
             Section {
                 Toggle("Install updates automatically", isOn: $settings.prefs.autoUpdate)
+                Toggle("Get test versions first", isOn: Binding(
+                    get: { settings.prefs.betaUpdates },
+                    set: { on in
+                        settings.prefs.betaUpdates = on
+                        updater.checkNow()
+                    }
+                ))
                 HStack {
                     Text("Version \(updater.currentVersion)")
                         .foregroundStyle(.secondary)
@@ -432,7 +439,7 @@ private struct GeneralTab: View {
             } header: {
                 Text("Updates")
             } footer: {
-                Text("Twinkle checks for a new version a few times a day, installs it and restarts itself.")
+                Text("Twinkle checks for a new version a few times a day, installs it and restarts itself. Test versions are new features still being tried out. Switch them off to go back to the latest normal version.")
                     .foregroundStyle(.secondary)
             }
 

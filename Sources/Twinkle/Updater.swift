@@ -51,9 +51,24 @@ final class Updater: NSObject, ObservableObject {
         if userInitiated { status = "Checking…" }
 
         do {
-            guard let found = try await Self.latestVersion(repo: repo),
-                  Self.isVersion(found.0, newerThan: currentVersion)
-            else {
+            let wantsTests = AppSettings.shared.prefs.betaUpdates
+            let stable = try await Self.latestVersion(repo: repo)
+            var best = stable
+            if wantsTests {
+                // The newest of the normal version and any test versions.
+                let tests = try await Self.testVersions(repo: repo)
+                for test in tests where best == nil || Self.isVersion(test.0, newerThan: best!.0) {
+                    best = test
+                }
+            }
+            // Switching test versions off steps back to the latest normal version.
+            let onTestBuild = currentVersion.split(separator: ".").count > 3
+            if !wantsTests, onTestBuild, let stable, stable.0 != currentVersion {
+                status = "Going back to Twinkle \(stable.0)…"
+                try await install(from: stable.1)
+                return
+            }
+            guard let found = best, Self.isVersion(found.0, newerThan: currentVersion) else {
                 status = "Twinkle \(currentVersion) is up to date."
                 return
             }
@@ -115,6 +130,7 @@ final class Updater: NSObject, ObservableObject {
         }
         let tag_name: String
         let assets: [Asset]
+        let prerelease: Bool?
     }
 
     /// `latest.json` at the top of the repo: {"version": "1.2.0", "url": "https://…/Twinkle-1.2.0.zip"}.
@@ -141,6 +157,24 @@ final class Updater: NSObject, ObservableObject {
               let url = URL(string: asset.browser_download_url)
         else { return nil }
         return (release.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")), url)
+    }
+
+    /// Test versions: GitHub pre-releases built from the beta branch, e.g. 1.2.1.57.
+    private static func testVersions(repo: String) async throws -> [(String, URL)] {
+        guard let url = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=20") else { return [] }
+        var request = URLRequest(url: url)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("Twinkle", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let releases = (try? JSONDecoder().decode([Release].self, from: data)) ?? []
+        return releases.compactMap { r in
+            guard r.prerelease == true,
+                  let asset = r.assets.first(where: { $0.name.lowercased().hasSuffix(".zip") }),
+                  let zip = URL(string: asset.browser_download_url)
+            else { return nil }
+            return (r.tag_name.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")), zip)
+        }
     }
 
     private static func latestRelease(repo: String) async throws -> Release? {
