@@ -75,7 +75,7 @@ Sources/Twinkle/
   main.swift, AppDelegate.swift       App start-up and wiring
   Settings.swift, Conditions.swift    Settings; schedule, battery, countdown, weather
   Strand.swift, BulbArt.swift         A string of lights
-  MenuBarLights.swift, Overlay.swiftThe lights along the menu bar
+  MenuBarLights.swift, Overlay.swift  The lights along the menu bar
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
   Robin.swift, Snowman.swift          The visitors
