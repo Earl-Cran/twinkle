@@ -117,7 +117,8 @@ final class SnowOverlay {
 
     init(screen: NSScreen, config: EffectsConfig, colors: [NSColor]) {
         // Just below the Dock's window level, so effects fall over apps but behind the Dock.
-        let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 1)
+        // Below the Dock and the window lights, above apps.
+        let level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 2)
         window = OverlayWindow(level: level)
         window.setFrame(screen.frame, display: false)
         view = AnimationView(fps: 60)
@@ -201,7 +202,10 @@ final class SnowField: ParticleScene {
         var heights: [CGFloat]
         /// Visible stretches of the edge, relative to x0 (so they travel with the window).
         var visibleRel: [ClosedRange<CGFloat>] = []
-        let shape = CAShapeLayer()
+        /// The drawn drift: a soft shadow, holding a white-to-blue gradient cut to the snow's outline.
+        let shape = CALayer()
+        private let body = CAGradientLayer()
+        private let outline = CAShapeLayer()
         var dirty = true
         /// Last time snow landed or was disturbed; the drift keeps compacting for a while after.
         var lastActivity: CFTimeInterval = 0
@@ -213,6 +217,7 @@ final class SnowField: ParticleScene {
         var spillRight: CGFloat = 0
         private let phase1 = Double.random(in: 0...(2 * .pi))
         private let phase2 = Double.random(in: 0...(2 * .pi))
+        private let phase3 = Double.random(in: 0...(2 * .pi))
 
         init(id: CGWindowID, x0: CGFloat, y0: CGFloat, width: CGFloat, scale: CGFloat, isGround: Bool = false) {
             self.id = id
@@ -221,19 +226,56 @@ final class SnowField: ParticleScene {
             self.y0 = y0
             self.width = width
             self.heights = Array(repeating: 0, count: Int(width / Drift.column) + 1)
-            shape.fillColor = NSColor(srgbRed: 0.97, green: 0.98, blue: 1.0, alpha: 0.97).cgColor
-            shape.strokeColor = nil
-            shape.shadowColor = NSColor(srgbRed: 0.25, green: 0.35, blue: 0.55, alpha: 1).cgColor
-            shape.shadowOpacity = 0.3
+            // Bright on top, shading to a cool blue-grey underneath, so it reads as a soft mound of snow.
+            let deep: CGFloat = isGround ? 0.78 : 0.84
+            body.colors = [
+                NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.98).cgColor,
+                NSColor(srgbRed: 0.95, green: 0.97, blue: 1, alpha: 0.97).cgColor,
+                NSColor(srgbRed: deep, green: deep + 0.05, blue: 0.96, alpha: 0.97).cgColor,
+            ]
+            body.locations = [0, 0.5, 1]
+            body.startPoint = CGPoint(x: 0.5, y: 1)   // top
+            body.endPoint = CGPoint(x: 0.5, y: 0)     // bottom
+            body.contentsScale = scale
+            outline.fillColor = NSColor.white.cgColor
+            outline.contentsScale = scale
+            body.mask = outline
+            shape.addSublayer(body)
+            shape.shadowColor = NSColor(srgbRed: 0.2, green: 0.3, blue: 0.5, alpha: 1).cgColor
+            shape.shadowOpacity = 0.22
             shape.shadowRadius = 1.5
-            shape.shadowOffset = CGSize(width: 0, height: -1)
-            shape.contentsScale = scale
+            shape.shadowOffset = .zero
         }
 
-        /// Full drifts undulate gently instead of forming a flat slab.
+        /// Shows `path` (in field coordinates).
+        func draw(_ path: CGPath) {
+            let box = path.boundingBoxOfPath
+            guard !box.isNull, box.width > 0, box.height > 0 else {
+                outline.path = nil
+                shape.shadowPath = nil
+                body.isHidden = true
+                return
+            }
+            body.isHidden = false
+            let frame = box.insetBy(dx: -2, dy: -2)
+            body.frame = frame
+            outline.frame = CGRect(origin: .zero, size: frame.size)
+            var shift = CGAffineTransform(translationX: -frame.minX, y: -frame.minY)
+            outline.path = path.copy(using: &shift)
+            shape.shadowPath = path
+        }
+
+        /// A little permanent unevenness in the surface, so the top isn't perfectly smooth.
+        func lump(_ k: Int) -> CGFloat {
+            let x = Double(k)
+            return CGFloat(0.45 * sin(x * 0.23 + phase3) * sin(x * 0.11 + phase1) + 0.25 * sin(x * 0.41 + phase2))
+        }
+
+        /// Full drifts rise and fall along their length instead of forming a flat slab.
         func capFactor(_ k: Int) -> CGFloat {
             let x = Double(k)
-            return CGFloat(0.8 + 0.2 * (0.5 + 0.5 * sin(x * 0.09 + phase1) * cos(x * 0.031 + phase2)))
+            let wave = 0.6 * sin(x * 0.09 + phase1) * cos(x * 0.031 + phase2) + 0.4 * sin(x * 0.047 + phase3)
+            return CGFloat(0.55 + 0.45 * (0.5 + 0.5 * wave))
         }
 
         /// Moves the drift with its window. Returns true if it actually moved.
@@ -1014,7 +1056,7 @@ final class SnowField: ParticleScene {
         let n = d.heights.count
         let path = CGMutablePath()
         guard n > 1 else {
-            d.shape.path = path
+            d.draw(path)
             return
         }
 
@@ -1029,6 +1071,10 @@ final class SnowField: ParticleScene {
                 for j in lo...hi { sum += src[j] }
                 smooth[k] = sum / CGFloat(hi - lo + 1)
             }
+        }
+        // Then a little texture where the snow is deep enough to show it.
+        for k in 0..<n where smooth[k] > 1 {
+            smooth[k] = max(0, smooth[k] + d.lump(k) * min(1, smooth[k] / 4))
         }
 
         for r in d.visibleRel {
@@ -1057,8 +1103,7 @@ final class SnowField: ParticleScene {
             path.addLine(to: CGPoint(x: d.x0 + b, y: d.y0 - 0.5))
             path.closeSubpath()
         }
-        d.shape.path = path
-        d.shape.shadowPath = path
+        d.draw(path)
     }
 }
 

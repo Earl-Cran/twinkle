@@ -62,7 +62,7 @@ final class AuroraOverlay {
         size = CGSize(width: screen.frame.width, height: height)
         top = height   // the band starts at the very top, behind the menu bar
         // Below the snow (Dock level − 1), so flakes fall in front of the sky.
-        window = OverlayWindow(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 2))
+        window = OverlayWindow(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) - 3))
         window.setFrame(CGRect(x: screen.frame.minX, y: screen.frame.maxY - height,
                                width: screen.frame.width, height: height), display: false)
         view = AnimationView(fps: 20)
