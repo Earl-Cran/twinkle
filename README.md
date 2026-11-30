@@ -25,13 +25,15 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 
 **Lights**
 - **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar.
-- **5 bulb styles:** Classic, Fairy Lights, Festoon, Icicles and Stars.
+- **10 bulb styles:** Classic, Fairy Lights, Festoon, Icicles, Stars, Hearts, Snowflakes, Pumpkins, Stars of David and the new year's digits. Each theme picks the bulbs that suit it.
+- **On the desktop only**, if you like: lights and snow can sit behind your windows.
 - **13 colour palettes**, including Custom, and **7 patterns** with adjustable speed.
 - **Push the lights aside with the pointer.** They swing out of the way, then spring back.
 - **Little touches:** a sparkle on the hour, optional dimming late at night, and a colourful menu bar icon that twinkles along.
 
 **Themes and effects**
-- **Themes:** Christmas, Halloween, New Year's Eve, Hanukkah, Diwali and Valentine's Day. Each sets the colours and what falls: snow, autumn leaves, fireworks or hearts. It can also change with the calendar.
+- **Themes:** Christmas, Halloween, New Year's Eve, Hanukkah, Diwali and Valentine's Day. Each sets the colours, the bulbs and what falls: snow, autumn leaves, fireworks or hearts. It can also change with the calendar.
+- **Snowflake styles:** soft, crystals, stars, plates or a mix, in white or the lights' colours.
 - **Settling snow** builds up on the tops of windows and along the bottom of the screen. Move a window and its snow pours off.
 - **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
@@ -40,11 +42,14 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 
 **Everyday**
 - **Schedule:** only during the festive season, only in the evening, or both.
+- **Pause** from the menu for half an hour, an hour or until tomorrow. Twinkle also steps aside by itself during full-screen films, games and slideshows.
+- **Special days:** add birthdays and anniversaries, and on the day balloons and confetti greet you and the lights wear party colours. The dates stay on that Mac and are never sent anywhere.
 - **Christmas countdown** in the menu.
 - **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**.
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
-- **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent.
-- **Automation through `twinkle://` links**, e.g. `twinkle://snow/toggle` or `twinkle://theme/halloween` from the Shortcuts app.
+- **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent. You get a note when it's been seen, and a **Twinkle back** button sends one straight back.
+- **Shortcuts actions:** lights, snow, theme, colours, pattern, bulbs, pause, resume and Send a Twinkle, ready to use in the Shortcuts app and with Siri.
+- **Automation through `twinkle://` links** too, e.g. `twinkle://snow/toggle`, `twinkle://pause/60` or `twinkle://theme/halloween`.
 
 ## How new versions get published
 
@@ -54,7 +59,7 @@ Every change is built on a GitHub Mac by `.github/workflows/release.yml`, for bo
 - **Normal versions** come from `main`. When the number in `VERSION` is new, the workflow publishes `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a release. Every copy offers the update within a few hours, or straight away with **Check Now**.
 - **Release notes** live in `WHATSNEW.md`. Rewrite its bullet points before bumping `VERSION`: they go into `latest.json`, the release and the app, and appear in the update pop-up. Test versions show the latest commit's summary instead.
 
-To try a change: push it to `beta`. To ship it: merge `beta` into `main` and bump `VERSION`.
+To try a change: push it to `beta`. To ship it: merge `beta` into `main` and bump `VERSION`. Any other branch is only built (by `check.yml`), never published, which is handy for catching mistakes.
 
 ## Building it yourself
 
@@ -88,6 +93,8 @@ Sources/Twinkle/
   MenuBarLights.swift, Overlay.swift  The lights along the menu bar
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
+  Celebration.swift                   Special days: balloons, confetti and a banner
+  Intents.swift                       Shortcuts actions (indexed by build.sh)
   Robin.swift, Snowman.swift          The visitors
   TwinkleLink.swift                   Send a twinkle (pairing, ntfy.sh, heart shower)
   StatusMenu.swift, SettingsView.swift, URLCommands.swift, HotKeys.swift

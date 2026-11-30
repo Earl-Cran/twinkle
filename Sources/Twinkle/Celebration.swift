@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import QuartzCore
 
 extension Notification.Name {
@@ -13,10 +14,14 @@ final class SpecialDayWatcher: NSObject {
     private let settings: AppSettings
     private var timer: Timer?
     private let celebratedKey = "specialDaysCelebrated"
+    /// Don't celebrate a day while it's still being typed in.
+    private var lastEdit = Date.distantPast
+    private var watching: AnyCancellable?
 
     init(settings: AppSettings) {
         self.settings = settings
         super.init()
+        watching = settings.$specialDays.dropFirst().sink { [weak self] _ in self?.lastEdit = Date() }
         timer = Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(check),
                                      userInfo: nil, repeats: true)
         timer?.tolerance = 10
@@ -36,7 +41,8 @@ final class SpecialDayWatcher: NSObject {
     @objc private func check() {
         guard settings.prefs.celebrateSpecialDays, !settings.isPaused, TwinkleLink.screenIsVisible,
               !Conditions.frontAppFillsAScreen(),
-              Calendar.current.component(.hour, from: Date()) >= 7
+              Calendar.current.component(.hour, from: Date()) >= 7,
+              Date().timeIntervalSince(lastEdit) > 120
         else { return }
         let stamp = Self.dayStamp(Date())
         var done = UserDefaults.standard.dictionary(forKey: celebratedKey) as? [String: String] ?? [:]

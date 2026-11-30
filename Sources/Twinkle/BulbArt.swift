@@ -15,7 +15,7 @@ struct BulbGeometry {
         case .star, .starOfDavid, .snowflake: return length * 0.95
         case .heart: return length * 0.9
         case .pumpkin: return length * 0.98
-        case .year: return length * 1.55
+        case .year: return length * 1.9
         }
     }
 
@@ -27,7 +27,7 @@ struct BulbGeometry {
         case .star, .starOfDavid, .snowflake: return length * 0.95
         case .heart: return length * 0.84
         case .pumpkin: return length * 0.8
-        case .year: return length * 0.62
+        case .year: return length * 0.8
         }
     }
 

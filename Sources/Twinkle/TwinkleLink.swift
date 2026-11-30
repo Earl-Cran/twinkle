@@ -406,7 +406,7 @@ final class HeartBurst: NSObject {
 
     /// A small clickable "Twinkle back ♥" button under the message. It doesn't take focus from your app.
     private func showReplyButton(centreX: CGFloat, below top: CGFloat, preview: Bool, hidden: Bool) {
-        let size = CGSize(width: preview ? 230 : 170, height: 40)
+        let size = CGSize(width: preview ? 250 : 190, height: 60)
         let panel = ReplyPanel(contentRect: CGRect(x: centreX - size.width / 2, y: top - size.height,
                                                    width: size.width, height: size.height))
         let button = ReplyButton(preview: preview) { [weak self] in
@@ -556,12 +556,29 @@ struct ReplyButton: View {
         Button(action: action) {
             Label(preview ? "Twinkle back (preview)" : "Twinkle back", systemImage: "heart.fill")
                 .font(.system(size: 13, weight: .semibold))
-                .padding(.horizontal, 4)
         }
-        .glassButton(prominent: true)
-        .tint(Color(red: 0.86, green: 0.12, blue: 0.38))
-        .controlSize(.large)
+        .buttonStyle(RosyButtonStyle())
         .help(preview ? "In a real twinkle this sends one straight back" : "Send a twinkle straight back")
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Matches the rosy message label. (System buttons go grey in a window that isn't in front,
+/// and this one never is, so it draws its own.)
+private struct RosyButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9)
+            .background(
+                Capsule().fill(LinearGradient(colors: [Color(red: 1, green: 0.36, blue: 0.53),
+                                                       Color(red: 0.83, green: 0.1, blue: 0.35)],
+                                              startPoint: .top, endPoint: .bottom))
+            )
+            .overlay(Capsule().strokeBorder(Color.white.opacity(configuration.isPressed ? 0.6 : 0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .contentShape(Capsule())
     }
 }
