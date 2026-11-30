@@ -36,7 +36,7 @@ final class SettingsWindowController {
 
 /// The settings panes, listed in the sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case lights, effects, schedule, twinkles, general, updates
+    case lights, effects, schedule, twinkles, specialDays, general, updates
 
     var id: String { rawValue }
 
@@ -46,6 +46,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .effects: return "Effects"
         case .schedule: return "Schedule"
         case .twinkles: return "Send a Twinkle"
+        case .specialDays: return "Special Days"
         case .general: return "General"
         case .updates: return "Updates"
         }
@@ -57,6 +58,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .effects: return "snowflake"
         case .schedule: return "clock.fill"
         case .twinkles: return "heart.fill"
+        case .specialDays: return "gift.fill"
         case .general: return "gearshape.fill"
         case .updates: return "arrow.down.circle.fill"
         }
@@ -69,6 +71,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .effects: return Color(red: 0.25, green: 0.62, blue: 0.98)
         case .schedule: return Color(red: 0.55, green: 0.40, blue: 0.95)
         case .twinkles: return Color(red: 0.93, green: 0.22, blue: 0.45)
+        case .specialDays: return Color(red: 1.0, green: 0.55, blue: 0.15)
         case .general: return Color(white: 0.55)
         case .updates: return Color(red: 0.20, green: 0.72, blue: 0.45)
         }
@@ -127,6 +130,8 @@ struct SettingsView: View {
             ScheduleTab(settings: settings, conditions: conditions)
         case .twinkles:
             GeneralTab(part: .twinkles, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
+        case .specialDays:
+            SpecialDaysTab(settings: settings)
         case .general:
             GeneralTab(part: .general, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
         case .updates:
@@ -593,6 +598,115 @@ extension GeneralTab {
             settings.prefs.twinkleCode = code
             link.codeEntry = ""
         }
+    }
+}
+
+// MARK: - Special days
+
+private struct SpecialDaysTab: View {
+    @ObservedObject var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Celebrate special days", isOn: $settings.prefs.celebrateSpecialDays)
+                Toggle("Party colours on the lights all day", isOn: $settings.prefs.partyLights)
+                    .disabled(!settings.prefs.celebrateSpecialDays)
+            } footer: {
+                Text("On the day, balloons and confetti greet you the first time you use this Mac after 7am, and the lights wear party colours. The dates stay on this Mac. They're never sent anywhere, not even to the paired Mac.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                if settings.specialDays.isEmpty {
+                    Text("No special days yet.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach($settings.specialDays) { $day in
+                    SpecialDayRow(day: $day, remove: {
+                        let id = day.id
+                        settings.specialDays.removeAll { $0.id == id }
+                    })
+                }
+                Button {
+                    settings.specialDays.append(SpecialDay())
+                } label: {
+                    Label("Add a Special Day", systemImage: "plus")
+                }
+                .glassButton()
+            } header: {
+                Text("Dates")
+            } footer: {
+                Text("Add the year it started to count it, as in \"Happy 30th Birthday\".")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct SpecialDayRow: View {
+    @Binding var day: SpecialDay
+    let remove: () -> Void
+
+    private static let months = Calendar.current.monthSymbols
+    private static let thisYear = Calendar.current.component(.year, from: Date())
+
+    /// Days in a month, counting February as 29 so leap-day birthdays can be entered.
+    private static func days(in month: Int) -> Int {
+        [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][max(0, min(11, month - 1))]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Picker("Kind", selection: $day.kind) {
+                    ForEach(SpecialDay.Kind.allCases) { Text("\($0.emoji) \($0.title)").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 150)
+                TextField(day.kind == .other ? "What's the occasion?" : "Whose? (e.g. Alex)", text: $day.name)
+                Button(role: .destructive, action: remove) {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove")
+            }
+            HStack {
+                Picker("Day", selection: Binding(
+                    get: { day.day },
+                    set: { day.day = min($0, Self.days(in: day.month)) }
+                )) {
+                    ForEach(1...Self.days(in: day.month), id: \.self) { Text("\($0)").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 70)
+                Picker("Month", selection: Binding(
+                    get: { day.month },
+                    set: { m in
+                        day.month = m
+                        day.day = min(day.day, Self.days(in: m))
+                    }
+                )) {
+                    ForEach(1...12, id: \.self) { Text(Self.months[$0 - 1]).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+                Picker("Year", selection: $day.year) {
+                    Text("Any year").tag(Int?.none)
+                    ForEach(Array((1920...Self.thisYear).reversed()), id: \.self) { Text(String($0)).tag(Int?.some($0)) }
+                }
+                .labelsHidden()
+                .frame(width: 110)
+                .help("The year it started, to count it (optional)")
+                Spacer()
+                Button("Preview") {
+                    NotificationCenter.default.post(name: .twinkleCelebrate, object: day.banner())
+                }
+                .glassButton()
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

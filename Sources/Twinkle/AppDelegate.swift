@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarLights: MenuBarLights!
     private var newYear: NewYearShow!
     private var heartBurst: HeartBurst!
+    private var celebration: Celebration!
+    private var specialDayWatcher: SpecialDayWatcher!
     private var snow: SnowController!
     private var settingsWindow: SettingsWindowController!
     private var statusMenu: StatusMenuController!
@@ -17,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarLights = MenuBarLights(settings: settings)
         newYear = NewYearShow()
         heartBurst = HeartBurst()
+        celebration = Celebration()
+        specialDayWatcher = SpecialDayWatcher(settings: settings)
         snow = SnowController(settings: settings)
         settingsWindow = SettingsWindowController(settings: settings)
         statusMenu = StatusMenuController(settings: settings) { [weak self] in self?.settingsWindow.show() }
@@ -45,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(previewNewYear), name: .twinklePreviewNewYear, object: nil)
         center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
         center.addObserver(self, selector: #selector(twinkleSeen(_:)), name: .twinkleSeen, object: nil)
+        center.addObserver(self, selector: #selector(celebrate(_:)), name: .twinkleCelebrate, object: nil)
 
         Updater.shared.start()
 
@@ -94,6 +99,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         hidden: settings.prefs.hideFromCapture)
     }
 
+    @objc private func celebrate(_ note: Notification) {
+        guard let banner = note.object as? String, !banner.isEmpty else { return }
+        menuBarLights.heartbeat()
+        celebration.show(banner, hidden: settings.prefs.hideFromCapture)
+    }
+
     @objc private func twinkleSeen(_ note: Notification) {
         let name = note.object as? String ?? ""
         let seen = note.userInfo?["seen"] as? Date ?? Date()
@@ -110,7 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func apply(force: Bool) {
         let prefs = settings.prefs
         let theme = settings.currentTheme
-        let colours = settings.colors(for: settings.menuBar.palette).map(\.hexString)
+        var colours = settings.colors(for: settings.menuBar.palette).map(\.hexString)
+        // Party colours on the lights all day on a birthday or anniversary.
+        if prefs.partyLights, prefs.celebrateSpecialDays, !settings.specialDaysToday.isEmpty {
+            colours = Celebration.partyHexes
+        }
 
         let lights = LightsConfig(
             enabled: settings.menuBarEnabled && conditions.scheduleActive && !conditions.paused,

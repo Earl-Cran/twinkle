@@ -85,6 +85,18 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
+        let today = settings.specialDaysToday
+        if prefs.celebrateSpecialDays, !today.isEmpty {
+            for day in today {
+                menu.addItem(note("\(day.kind.emoji) \(day.shortTitle) today", symbol: "gift"))
+            }
+            let again = NSMenuItem(title: "Celebrate Again", action: #selector(celebrateAgain), keyEquivalent: "")
+            again.target = self
+            again.image = symbol("party.popper")
+            menu.addItem(again)
+            menu.addItem(.separator())
+        }
+
         if prefs.showCountdown, let line = countdownLine(conditions.daysToChristmas) {
             menu.addItem(note(line, symbol: "gift"))
             menu.addItem(.separator())
@@ -285,6 +297,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func pauseFor(_ sender: NSMenuItem) { settings.pause(minutes: sender.tag > 0 ? sender.tag : nil) }
     @objc private func pauseUntilTomorrow() { settings.pauseUntilTomorrow() }
     @objc private func resumeAll() { settings.resume() }
+    @objc private func celebrateAgain() {
+        let banner = settings.specialDaysToday.map { $0.banner() }.joined(separator: "  ·  ")
+        NotificationCenter.default.post(name: .twinkleCelebrate, object: banner)
+    }
 
     private static func timeText(_ date: Date) -> String {
         let f = DateFormatter()

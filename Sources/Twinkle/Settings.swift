@@ -4,7 +4,7 @@ import SwiftUI
 
 // MARK: - Patterns
 
-enum LightPattern: String, CaseIterable, Codable, Identifiable {
+enum LightPattern: String, CaseIterable, Codable, Identifiable, Sendable {
     case steady, twinkle, chase, alternate, breathe, wave, sparkle
 
     var id: String { rawValue }
@@ -24,7 +24,7 @@ enum LightPattern: String, CaseIterable, Codable, Identifiable {
 
 // MARK: - Palettes
 
-enum Palette: String, CaseIterable, Codable, Identifiable {
+enum Palette: String, CaseIterable, Codable, Identifiable, Sendable {
     case classic, warmWhite, coolWhite, candyCane, frost, retro, evergreen
     case halloween, champagne, hanukkah, diwali, valentines
     case custom
@@ -71,7 +71,7 @@ enum Palette: String, CaseIterable, Codable, Identifiable {
 
 // MARK: - Bulbs, themes and effects
 
-enum BulbStyle: String, CaseIterable, Codable, Identifiable {
+enum BulbStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case classic, fairy, festoon, icicle, star, heart, snowflake, pumpkin, starOfDavid, year
 
     var id: String { rawValue }
@@ -121,7 +121,7 @@ enum ParticleKind: String, Codable {
     }
 }
 
-enum Theme: String, CaseIterable, Codable, Identifiable {
+enum Theme: String, CaseIterable, Codable, Identifiable, Sendable {
     case christmas, halloween, newYear, hanukkah, diwali, valentines
 
     var id: String { rawValue }
@@ -299,6 +299,94 @@ struct SnowStyle: Codable, Equatable {
     }
 }
 
+/// A birthday, anniversary or other date to celebrate. Kept on this Mac only: never sent anywhere.
+struct SpecialDay: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable, CaseIterable, Identifiable {
+        case birthday, anniversary, other
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .birthday: return "Birthday"
+            case .anniversary: return "Anniversary"
+            case .other: return "Other"
+            }
+        }
+        var emoji: String {
+            switch self {
+            case .birthday: return "🎂"
+            case .anniversary: return "💍"
+            case .other: return "🎉"
+            }
+        }
+    }
+
+    var id = UUID()
+    var name = ""
+    var kind: Kind = .birthday
+    var month = 1
+    var day = 1
+    /// The year it started, to say "30th"; optional.
+    var year: Int?
+
+    init() {
+        let c = Calendar.current.dateComponents([.month, .day], from: Date())
+        month = c.month ?? 1
+        day = c.day ?? 1
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, kind, month, day, year }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        kind = (try? c.decodeIfPresent(Kind.self, forKey: .kind)) ?? .birthday
+        month = min(12, max(1, (try? c.decodeIfPresent(Int.self, forKey: .month)) ?? 1))
+        day = min(31, max(1, (try? c.decodeIfPresent(Int.self, forKey: .day)) ?? 1))
+        year = try? c.decodeIfPresent(Int.self, forKey: .year)
+    }
+
+    /// Whether it falls on this date. A 29 February date is kept on the 28th in other years.
+    func isOn(_ date: Date, calendar cal: Calendar = .current) -> Bool {
+        let c = cal.dateComponents([.year, .month, .day], from: date)
+        guard let m = c.month, let d = c.day, let y = c.year else { return false }
+        if month == 2, day == 29, m == 2, d == 28 {
+            let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
+            return !leap
+        }
+        return m == month && d == day
+    }
+
+    /// "Happy 30th Birthday, Alex! 🎂"
+    func banner(on date: Date = Date()) -> String {
+        let who = name.trimmingCharacters(in: .whitespaces)
+        var nth = ""
+        if let year, let now = Calendar.current.dateComponents([.year], from: date).year, now > year {
+            let f = NumberFormatter()
+            f.numberStyle = .ordinal
+            nth = (f.string(from: NSNumber(value: now - year)) ?? "") + " "
+        }
+        switch kind {
+        case .birthday:
+            return who.isEmpty ? "Happy \(nth)Birthday! 🎂" : "Happy \(nth)Birthday, \(who)! 🎂"
+        case .anniversary:
+            return who.isEmpty ? "Happy \(nth)Anniversary! 💍" : "Happy \(nth)Anniversary, \(who)! 💍"
+        case .other:
+            return who.isEmpty ? "It's a special day! 🎉" : "It's \(who)! 🎉"
+        }
+    }
+
+    /// For the menu: "Alex's birthday".
+    var shortTitle: String {
+        let who = name.trimmingCharacters(in: .whitespaces)
+        switch kind {
+        case .birthday: return who.isEmpty ? "A birthday" : "\(who)'s birthday"
+        case .anniversary: return who.isEmpty ? "An anniversary" : "\(who)'s anniversary"
+        case .other: return who.isEmpty ? "A special day" : who
+        }
+    }
+}
+
 /// A town picked for weather and sunset times.
 struct Place: Codable, Equatable {
     var name: String
@@ -339,6 +427,9 @@ struct Prefs: Codable, Equatable {
     var pauseInFullScreen = true
     /// Paused by hand until this time; `distantFuture` means until resumed.
     var pausedUntil: Date?
+    /// Balloons and confetti on special days, and party colours on the lights all day.
+    var celebrateSpecialDays = true
+    var partyLights = true
 
     init() {}
 
@@ -348,6 +439,7 @@ struct Prefs: Codable, Equatable {
         case newYearShow, hotKeys, colourfulIcon, autoUpdate
         case twinkleCode, senderName, betaUpdates
         case lightsBehindWindows, effectsBehindWindows, pauseInFullScreen, pausedUntil
+        case celebrateSpecialDays, partyLights
     }
 
     init(from decoder: Decoder) throws {
@@ -377,6 +469,8 @@ struct Prefs: Codable, Equatable {
         effectsBehindWindows = try c.decodeIfPresent(Bool.self, forKey: .effectsBehindWindows) ?? d.effectsBehindWindows
         pauseInFullScreen = try c.decodeIfPresent(Bool.self, forKey: .pauseInFullScreen) ?? d.pauseInFullScreen
         pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
+        celebrateSpecialDays = try c.decodeIfPresent(Bool.self, forKey: .celebrateSpecialDays) ?? d.celebrateSpecialDays
+        partyLights = try c.decodeIfPresent(Bool.self, forKey: .partyLights) ?? d.partyLights
     }
 }
 
@@ -394,6 +488,7 @@ final class AppSettings: ObservableObject {
         static let snow = "snowStyle"
         static let customColors = "customColors"
         static let prefs = "prefs"
+        static let specialDays = "specialDays"
     }
 
     private let defaults = UserDefaults.standard
@@ -405,6 +500,11 @@ final class AppSettings: ObservableObject {
     @Published var snow: SnowStyle { didSet { save(snow, Key.snow) } }
     @Published var customColorHexes: [String] { didSet { defaults.set(customColorHexes, forKey: Key.customColors) } }
     @Published var prefs: Prefs { didSet { save(prefs, Key.prefs) } }
+    /// Stored on this Mac only.
+    @Published var specialDays: [SpecialDay] { didSet { save(specialDays, Key.specialDays) } }
+
+    /// Today's special days.
+    var specialDaysToday: [SpecialDay] { specialDays.filter { $0.isOn(Date()) } }
 
     private init() {
         let d = UserDefaults.standard
@@ -421,6 +521,7 @@ final class AppSettings: ObservableObject {
         let custom = d.stringArray(forKey: Key.customColors) ?? []
         customColorHexes = custom.count == 3 ? custom : ["#FF2E2E", "#FFD49A", "#2BE35E"]
         prefs = Self.load(Prefs.self, Key.prefs, from: d) ?? Prefs()
+        specialDays = Self.load([SpecialDay].self, Key.specialDays, from: d) ?? []
     }
 
     /// Resolved bulb colours for a palette.
