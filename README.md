@@ -25,19 +25,22 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 **Themes and effects**
 - **Themes:** Christmas, Halloween, New Year's Eve, Hanukkah, Diwali and Valentine's Day. Each sets the colours, the bulbs and what falls: snow, autumn leaves, fireworks or hearts. It can also change with the calendar.
 - **Snowflake styles:** soft, crystals, stars, plates or a mix, in white or the lights' colours.
-- **Settling snow** builds up on the tops of windows and along the bottom of the screen. Move a window and its snow pours off.
+- **Settling snow** builds up on the tops of windows, along the top of the Dock and along the bottom of the screen. Move a window and its snow pours off.
 - **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
 - **Real weather:** add your town and it snows on screen whenever it's snowing outside.
+- **Christmas morning:** on Christmas Day, snow and gold stars greet you with "Merry Christmas!" the first time you use your Mac.
+- **Halloween night:** bats flit across the screen after dark, and pumpkin lights flicker like candles.
 - **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!", an opening salvo and a minute and a half of fireworks (rings, willows, glitter, crossettes and more), ending in a grand finale.
 
 **Everyday**
 - **Schedule:** only during the festive season, only in the evening, or both.
-- **Pause** from the menu for half an hour, an hour or until tomorrow. Twinkle also steps aside by itself during full-screen films, games and slideshows.
-- **Special days:** add birthdays and anniversaries, and on the day balloons and confetti greet you and the lights wear party colours. The dates stay on that Mac and are never sent anywhere.
+- **Pause** from the menu for half an hour, an hour or until tomorrow. Twinkle also steps aside by itself during full-screen films, games and slideshows, and while your camera is on for a video call.
+- **Special days:** add birthdays and anniversaries, and on the day balloons and confetti greet you and the lights wear party colours. Days coming up in the next week show in the menu. The dates stay on that Mac and are never sent anywhere.
 - **Christmas countdown** in the menu.
 - **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**.
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
+- **Sounds**, if you like: a chime when a twinkle arrives, sleigh bells on Christmas morning and fireworks at New Year. All made in code, off by default and silent on calls.
 - **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent. You get a note when it's been seen, and a **Twinkle back** button sends one straight back.
 - **Shortcuts actions:** lights, snow, theme, colours, pattern, bulbs, pause, resume and Send a Twinkle, ready to use in the Shortcuts app and with Siri.
 - **Automation through `twinkle://` links** too, e.g. `twinkle://snow/toggle`, `twinkle://pause/60` or `twinkle://theme/halloween`.
@@ -84,7 +87,9 @@ Sources/Twinkle/
   MenuBarLights.swift, Overlay.swift  The lights along the menu bar
   Snow.swift, WindowLedges.swift      Snow, leaves, hearts, drifts, gusts
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
-  Celebration.swift                   Special days: balloons, confetti and a banner
+  Celebration.swift                   Special days and Christmas morning
+  Bats.swift, Sounds.swift            Halloween bats; sounds made in code
+  DockShape.swift                     Where the Dock is, for snow on it
   Intents.swift                       Shortcuts actions (indexed by build.sh)
   Robin.swift, Snowman.swift          The visitors
   TwinkleLink.swift                   Send a twinkle (pairing, ntfy.sh, heart shower)

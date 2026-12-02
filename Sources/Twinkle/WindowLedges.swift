@@ -13,6 +13,8 @@ struct WindowLedge {
 enum WindowLedges {
     /// Keep snow off the rounded window corners.
     static let inset: CGFloat = 14
+    /// The Dock's drift is listed among the windows under this made-up number.
+    static let dockID = CGWindowID.max - 1
 
     /// Ordinary app windows on screen, front to back, with their visible top edges.
     /// Window positions are readable without Screen Recording permission (titles aren't, but we don't need them).

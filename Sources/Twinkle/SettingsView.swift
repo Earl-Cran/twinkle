@@ -313,6 +313,8 @@ private struct EffectsTab: View {
                     .disabled(settings.prefs.effectsBehindWindows)
                 SliderRow(title: "Drift depth", value: $settings.snow.drift, range: 4...30) { String(format: "%.0f pt", $0) }
                     .disabled(!settings.snow.settlesOnWindows)
+                Toggle("Snow settles on the Dock", isOn: $settings.prefs.snowOnDock)
+                    .disabled(settings.prefs.effectsBehindWindows)
                 Toggle("Snow builds up along the bottom of the screen", isOn: $settings.snow.groundSnow)
                 SliderRow(title: "Ground depth", value: $settings.snow.groundDepth, range: 10...80) { String(format: "%.0f pt", $0) }
                     .disabled(!settings.snow.groundSnow)
@@ -323,7 +325,7 @@ private struct EffectsTab: View {
                 Text("Settling")
             } footer: {
                 Text(kind == .snow
-                     ? "Move a window to shake its snow off. A gust blows snow off everything. The robin flies off if you come too close."
+                     ? "Move a window to shake its snow off. A gust blows snow off everything. The robin flies off if you come too close. Snow on the Dock works when the Dock is along the bottom and not hidden."
                      : "Only snow settles. Switch to the Christmas or Hanukkah theme to see it.")
                     .foregroundStyle(.secondary)
             }

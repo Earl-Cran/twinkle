@@ -169,7 +169,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         snow.refresh(
             config: EffectsConfig(enabled: (settings.snowEnabled || weatherSnow) && !conditions.paused,
-                                  style: style, kind: kind, colors: colours, behindWindows: prefs.effectsBehindWindows),
+                                  style: style, kind: kind, colors: colours, behindWindows: prefs.effectsBehindWindows,
+                                  onDock: prefs.snowOnDock),
             powerSaving: conditions.powerSaving,
             hidden: prefs.hideFromCapture,
             suspended: conditions.steppingAside,

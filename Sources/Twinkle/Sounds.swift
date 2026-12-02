@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 
 /// Soft sounds, all made in code: a bell chime when a twinkle arrives, a ping when one is seen,
 /// a party pop for special days, sleigh bells on Christmas morning, and pops and crackles in the

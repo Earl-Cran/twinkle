@@ -10,6 +10,8 @@ struct EffectsConfig: Equatable {
     var colors: [String]
     /// On the desktop only, behind app windows (so nothing settles on them).
     var behindWindows = false
+    /// Snow settles along the top of the Dock.
+    var onDock = false
 }
 
 /// Anything that can fill a screen-sized overlay: snow, leaves, hearts or fireworks.
@@ -88,6 +90,7 @@ final class SnowController: NSObject {
     // MARK: Window tracking
 
     private func startLedgeTracking() {
+        // (Also tracks the Dock, when snow settles on it.)
         if ledgeTimer == nil {
             ledgeTimer = Timer.scheduledTimer(timeInterval: 0.2, target: self, selector: #selector(updateLedges),
                                               userInfo: nil, repeats: true)
@@ -104,7 +107,12 @@ final class SnowController: NSObject {
     @objc private func updateLedges() {
         guard !overlays.isEmpty, let config = current else { stopLedgeTracking(); return }
         let wanted = config.kind == .snow && config.style.settlesOnWindows && !config.behindWindows
-        let ledges = wanted ? WindowLedges.current(maxDepth: CGFloat(config.style.drift) + 4) : []
+        var ledges = wanted ? WindowLedges.current(maxDepth: CGFloat(config.style.drift) + 4) : []
+        if config.kind == .snow, config.onDock, !config.behindWindows, let dock = DockShape.current() {
+            let inset = WindowLedges.inset
+            ledges.append(WindowLedge(id: WindowLedges.dockID, frame: dock,
+                                      visible: [(dock.minX + inset)...(dock.maxX - inset)]))
+        }
         overlays.values.forEach { $0.setLedges(ledges) }
     }
 }
