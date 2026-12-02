@@ -141,8 +141,9 @@ jobs:
             git push origin HEAD:main
           fi
           if [ "$NEW" = "true" ]; then
+            grep -E '^[-*] ' ../WHATSNEW.md > ../release-notes.md || echo "- Small improvements." > ../release-notes.md
             gh release create "v$VERSION" "../build/Twinkle-$VERSION.zip" --repo "$RELEASES_REPO" \
-              --target main --title "Twinkle $VERSION" --notes-file ../WHATSNEW.md
+              --target main --title "Twinkle $VERSION" --notes-file ../release-notes.md
           fi
 
       - name: Publish normal version at the old address too
@@ -170,5 +171,6 @@ jobs:
           git commit -m "Publish Twinkle $VERSION"
           git pull --rebase origin main
           git push origin HEAD:main
+          grep -E '^[-*] ' WHATSNEW.md > release-notes.md || echo "- Small improvements." > release-notes.md
           gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
-            --title "Twinkle $VERSION" --notes-file WHATSNEW.md || true
+            --title "Twinkle $VERSION" --notes-file release-notes.md || true
