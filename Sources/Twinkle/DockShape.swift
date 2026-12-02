@@ -57,10 +57,12 @@ enum DockShape {
         return nil
     }
 
-    /// Icons × icon size, plus dividers and the ends. Kept a little short, so snow never hangs past the Dock.
+    /// Icons × icon size, plus the dividers and ends. Measured on real Docks of 7 to 21 icons at
+    /// sizes 36 to 80: width ≈ icon size × (icons + 1.26), to within about 15 points, and a full
+    /// Dock stops about 35 points short of each side of the screen (macOS shrinks the icons to fit).
     private static func estimatedWidth(strip: CGFloat, screen: NSScreen) -> CGFloat {
-        var tile = (pref("tilesize") as? NSNumber).map { CGFloat($0.doubleValue) } ?? 0
-        if tile < 16 { tile = max(16, strip - 14) }
+        var tile = (pref("tilesize") as? NSNumber).map { CGFloat($0.doubleValue) } ?? 48   // macOS's default
+        tile = max(16, min(128, tile))
 
         func bundleIDs(_ key: String) -> [String] {
             (pref(key) as? [[String: Any]] ?? []).compactMap {
@@ -82,9 +84,9 @@ enum DockShape {
         }
 
         let icons = CGFloat(1 + pinnedItems + extra.count + folders + 1)   // Finder … Trash
-        let dividers = CGFloat(1 + (extra.isEmpty ? 0 : 1))
-        let width = icons * tile + dividers * tile * 0.3 + tile * 0.3
-        // A full Dock stops about 36 points short of each side of the screen; macOS shrinks the icons to fit.
-        return min(width - tile * 0.6, screen.frame.width - 76)
+        let recentsDivider: CGFloat = extra.isEmpty ? 0 : 0.3
+        let width = tile * (icons + 1.26 + recentsDivider)
+        // Kept a touch short so the snow never hangs past the ends.
+        return min(width - 10, screen.frame.width - 76)
     }
 }
