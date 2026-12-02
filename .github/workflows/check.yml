@@ -20,6 +20,10 @@ jobs:
         run: |
           sw_vers
           swift probe/dock.swift 2>&1 | head -60 || true
+          swift probe/dockestimate.swift > est.txt 2>&1; cat est.txt
+          screencapture -x shot.png
+          python3 -m pip install --quiet --break-system-packages pillow >/dev/null 2>&1 || python3 -m pip install --quiet pillow >/dev/null 2>&1
+          python3 probe/dockmeasure.py shot.png $(tail -1 est.txt) || true
       - name: Show errors
         if: failure()
         run: |
