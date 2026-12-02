@@ -15,31 +15,6 @@ jobs:
           ./build.sh --universal
           test -f build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata
           echo "Shortcuts index: $(wc -c < build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata) bytes"
-      - name: Dock experiment (temporary)
-        if: always()
-        run: |
-          sw_vers
-          swift probe/dock.swift 2>&1 | head -60 || true
-          swift probe/dockestimate.swift > est.txt 2>&1; cat est.txt
-          screencapture -x shot.png
-          python3 -m pip install --quiet --break-system-packages pillow >/dev/null 2>&1 || python3 -m pip install --quiet pillow >/dev/null 2>&1
-          python3 probe/dockmeasure.py shot.png $(tail -1 est.txt) || true
-          app() { echo "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>$1</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>"; }
-          for cfg in "4 48" "7 64" "10 36" "6 80"; do
-            set -- $cfg
-            defaults delete com.apple.dock persistent-apps 2>/dev/null || true
-            for a in Calculator Calendar Chess Clock Contacts Dictionary FaceTime Freeform Maps Notes Photos Reminders; do
-              [ "$1" -gt 0 ] || break
-              defaults write com.apple.dock persistent-apps -array-add "$(app /System/Applications/$a.app)"
-              set -- $(( $1 - 1 )) $2
-            done
-            defaults write com.apple.dock tilesize -int "$2"
-            killall Dock; sleep 6
-            echo "=== config $cfg"
-            swift probe/dockestimate.swift > est.txt 2>&1; head -2 est.txt
-            screencapture -x shot.png
-            python3 probe/dockmeasure.py shot.png $(tail -1 est.txt) || true
-          done
       - name: Show errors
         if: failure()
         run: |

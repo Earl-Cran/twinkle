@@ -31,7 +31,7 @@ enum DockShape {
         let width = windowWidth(on: screen) ?? estimatedWidth(strip: strip, screen: screen)
         guard width > 60 else { return nil }
         // The drift's base tucks just under the Dock's top edge, which sits in front of it.
-        let top = screen.visibleFrame.minY - 5
+        let top = screen.visibleFrame.minY - 3
         return CGRect(x: screen.frame.midX - width / 2, y: screen.frame.minY, width: width, height: top - screen.frame.minY)
     }
 
