@@ -1,7 +1,14 @@
 {
-  "version": "1.4.1",
-  "url": "https://raw.githubusercontent.com/Earl-Cran/twinkle/main/downloads/Twinkle-1.4.1.zip",
+  "version": "1.5.0",
+  "url": "https://raw.githubusercontent.com/Earl-Cran/twinkle/main/downloads/Twinkle-1.5.0.zip",
   "notes": [
-    "**Goodbye, northern lights.** The aurora along the top of the screen has been retired."
+    "**Shortcuts.** Twinkle's actions are in the Shortcuts app and Siri knows them: lights, snow, theme, colours, bulbs, pause and Send a Twinkle.",
+    "**Desktop only.** Lights and snow can sit behind your windows, on the desktop only.",
+    "**Pause.** Pause Twinkle from the menu for a while. It also steps aside by itself during full-screen films, games and slideshows.",
+    "**New bulbs.** Hearts, snowflakes, pumpkins, Stars of David and the new year's digits, and each theme picks the bulbs that suit it.",
+    "**Snowflake styles.** Crystals, stars, plates or a mix, and snow in the lights' colours.",
+    "**Special days.** Add birthdays and anniversaries, and on the day balloons and confetti greet you. The dates never leave your Mac.",
+    "**Seen, and Twinkle back.** You'll know when your twinkle has been seen, and a Twinkle back button sends one straight back.",
+    "**Check for Updates** is now in the menu."
   ]
 }
