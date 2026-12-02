@@ -268,6 +268,9 @@ final class FireworksField: ParticleScene {
     // MARK: - Bursts
 
     private func burst(at p: CGPoint, colour: Int, shape: Shape) {
+        if mode == .show {
+            Sounds.play(shape == .glitter || shape == .crossette ? .crackle : .pop)
+        }
         let flake = CGFloat(style.flakeSize)
         let main = images[colour]
         let second = images.count > 1 ? images[(colour + 1) % images.count] : main

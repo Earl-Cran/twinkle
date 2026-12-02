@@ -5,6 +5,8 @@ import QuartzCore
 extension Notification.Name {
     /// Show a celebration now. `object` is the banner text.
     static let twinkleCelebrate = Notification.Name("TwinkleCelebrate")
+    /// Show the Christmas morning surprise now.
+    static let twinkleChristmasMorning = Notification.Name("TwinkleChristmasMorning")
 }
 
 /// Watches for special days and greets each one, once, the first time the Mac is in use after 7am.
@@ -14,6 +16,7 @@ final class SpecialDayWatcher: NSObject {
     private let settings: AppSettings
     private var timer: Timer?
     private let celebratedKey = "specialDaysCelebrated"
+    private let christmasKey = "christmasMorningShown"
     /// Don't celebrate a day while it's still being typed in.
     private var lastEdit = Date.distantPast
     private var watching: AnyCancellable?
@@ -45,6 +48,7 @@ final class SpecialDayWatcher: NSObject {
               Date().timeIntervalSince(lastEdit) > 120
         else { return }
         let stamp = Self.dayStamp(Date())
+        checkChristmas(stamp)
         var done = UserDefaults.standard.dictionary(forKey: celebratedKey) as? [String: String] ?? [:]
         let due = settings.specialDaysToday.filter { done[$0.id.uuidString] != stamp }
         guard !due.isEmpty else { return }
@@ -54,6 +58,17 @@ final class SpecialDayWatcher: NSObject {
         done = done.filter { ids.contains($0.key) }
         UserDefaults.standard.set(done, forKey: celebratedKey)
         NotificationCenter.default.post(name: .twinkleCelebrate, object: due.map { $0.banner() }.joined(separator: "  ·  "))
+    }
+
+    /// Christmas Day, the first time this Mac is used from 7am, with the Christmas theme on.
+    private func checkChristmas(_ stamp: String) {
+        let c = Calendar.current.dateComponents([.month, .day], from: Date())
+        guard settings.prefs.christmasMorning, c.month == 12, c.day == 25,
+              settings.currentTheme == .christmas,
+              UserDefaults.standard.string(forKey: christmasKey) != stamp
+        else { return }
+        UserDefaults.standard.set(stamp, forKey: christmasKey)
+        NotificationCenter.default.post(name: .twinkleChristmasMorning, object: nil)
     }
 
     private static func dayStamp(_ date: Date) -> String {
@@ -151,6 +166,148 @@ final class Celebration: NSObject {
         window = w
         closeTimer = Timer.scheduledTimer(timeInterval: 13, target: self, selector: #selector(closeNow),
                                           userInfo: nil, repeats: false)
+    }
+
+    /// Christmas morning: a flurry of snow, gold stars bursting and twinkling, and "Merry Christmas!".
+    func showChristmasMorning(hidden: Bool) {
+        close()
+        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let frame = screen.frame
+        let size = frame.size
+        let scale = screen.backingScaleFactor
+        let w = OverlayWindow(level: NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1))
+        w.setFrame(frame, display: false)
+        w.hideFromCapture(hidden)
+        let view = NSView(frame: CGRect(origin: .zero, size: size))
+        let root = CALayer()
+        view.layer = root
+        view.wantsLayer = true
+        w.contentView = view
+
+        // A flurry of snow from the top edge.
+        let flurry = CAEmitterLayer()
+        flurry.emitterPosition = CGPoint(x: size.width / 2, y: size.height + 10)
+        flurry.emitterSize = CGSize(width: size.width * 1.2, height: 1)
+        flurry.emitterShape = .line
+        let flake = CAEmitterCell()
+        flake.contents = SnowArt.shared.dot
+        flake.birthRate = 90
+        flake.lifetime = 9
+        flake.velocity = 120
+        flake.velocityRange = 60
+        flake.emissionLongitude = -.pi / 2
+        flake.emissionRange = .pi / 8
+        flake.yAcceleration = -30
+        flake.xAcceleration = 12
+        flake.scale = 0.12
+        flake.scaleRange = 0.08
+        flake.alphaSpeed = -0.07
+        let crystal = CAEmitterCell()
+        crystal.contents = SnowArt.shared.crystal
+        crystal.birthRate = 12
+        crystal.lifetime = 9
+        crystal.velocity = 100
+        crystal.velocityRange = 40
+        crystal.emissionLongitude = -.pi / 2
+        crystal.emissionRange = .pi / 8
+        crystal.yAcceleration = -25
+        crystal.spin = 0.6
+        crystal.spinRange = 1.2
+        crystal.scale = 0.18
+        crystal.scaleRange = 0.08
+        crystal.alphaSpeed = -0.07
+        flurry.emitterCells = [flake, crystal]
+        flurry.birthRate = 0
+        let snowing = CAKeyframeAnimation(keyPath: "birthRate")
+        snowing.values = [1, 1, 0]
+        snowing.keyTimes = [0, 0.8, 1]
+        snowing.duration = 6
+        flurry.add(snowing, forKey: "snowing")
+        root.addSublayer(flurry)
+
+        // The banner, in Christmas red with a gold edge.
+        let bannerY = size.height * 0.64
+        let pill = MessagePill.make(message: "Merry Christmas! 🎄", detail: nil, maxWidth: size.width - 60, scale: scale,
+                                    colours: ["#E5443F", "#A8102B"], shadowTint: NSColor(calibratedRed: 0.35, green: 0, blue: 0.05, alpha: 1))
+        if let fill = pill.sublayers?.first {
+            fill.borderColor = (NSColor(hex: "#FFD36B") ?? .yellow).withAlphaComponent(0.85).cgColor
+            fill.borderWidth = 1.5
+        }
+        pill.position = CGPoint(x: size.width / 2, y: bannerY)
+        pill.opacity = 0
+        root.addSublayer(pill)
+        MessagePill.animate(pill, showFor: 9)
+
+        // Gold stars burst out from behind the banner, then a few keep twinkling around it.
+        let star = Self.goldStar()
+        let burst = CAEmitterLayer()
+        burst.emitterPosition = CGPoint(x: size.width / 2, y: bannerY)
+        burst.emitterSize = CGSize(width: pill.bounds.width * 0.8, height: pill.bounds.height * 0.5)
+        burst.emitterShape = .rectangle
+        let spark = CAEmitterCell()
+        spark.name = "spark"
+        spark.contents = star
+        spark.birthRate = 0
+        spark.lifetime = 2.2
+        spark.lifetimeRange = 0.8
+        spark.velocity = 260
+        spark.velocityRange = 120
+        spark.emissionRange = 2 * .pi
+        spark.yAcceleration = -160
+        spark.spin = 2
+        spark.spinRange = 4
+        spark.scale = 0.5
+        spark.scaleRange = 0.25
+        spark.alphaSpeed = -0.4
+        burst.emitterCells = [spark]
+        let pop = CAKeyframeAnimation(keyPath: "emitterCells.spark.birthRate")
+        pop.values = [0, 0, 240, 0]
+        pop.keyTimes = [0, 0.3, 0.32, 0.45]
+        pop.duration = 1.5
+        burst.add(pop, forKey: "pop")
+        root.addSublayer(burst)
+
+        for _ in 0..<14 {
+            let s = CALayer()
+            s.contents = star
+            s.contentsScale = scale
+            let d = CGFloat.random(in: 10...22)
+            s.bounds = CGRect(x: 0, y: 0, width: d, height: d)
+            s.position = CGPoint(x: size.width / 2 + CGFloat.random(in: -pill.bounds.width * 0.8...pill.bounds.width * 0.8),
+                                 y: bannerY + CGFloat.random(in: -90...90))
+            s.opacity = 0
+            root.addSublayer(s)
+            let twinkle = CAKeyframeAnimation(keyPath: "opacity")
+            twinkle.values = [0, 1, 0.2, 1, 0]
+            twinkle.duration = Double.random(in: 1.6...2.6)
+            twinkle.beginTime = CACurrentMediaTime() + Double.random(in: 0.8...6.5)
+            twinkle.fillMode = .backwards
+            s.add(twinkle, forKey: "twinkle")
+        }
+
+        w.orderFrontRegardless()
+        window = w
+        closeTimer = Timer.scheduledTimer(timeInterval: 12, target: self, selector: #selector(closeNow),
+                                          userInfo: nil, repeats: false)
+    }
+
+    private static func goldStar() -> CGImage {
+        let ctx = CGContext(data: nil, width: 48, height: 48, bitsPerComponent: 8, bytesPerRow: 0,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let path = CGMutablePath()
+        for i in 0..<10 {
+            let r: CGFloat = i.isMultiple(of: 2) ? 22 : 9
+            let a = CGFloat(i) * .pi / 5 + .pi / 2
+            let p = CGPoint(x: 24 + cos(a) * r, y: 24 + sin(a) * r)
+            if i == 0 { path.move(to: p) } else { path.addLine(to: p) }
+        }
+        path.closeSubpath()
+        ctx.addPath(path)
+        ctx.setFillColor(CGColor(srgbRed: 1, green: 0.82, blue: 0.35, alpha: 1))
+        ctx.setShadow(offset: .zero, blur: 4, color: CGColor(srgbRed: 1, green: 0.9, blue: 0.5, alpha: 0.9))
+        ctx.fillPath()
+        return ctx.makeImage()!
     }
 
     @objc private func closeNow() { close() }

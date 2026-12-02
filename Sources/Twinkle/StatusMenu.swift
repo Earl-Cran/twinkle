@@ -97,6 +97,19 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
 
+        // Special days coming up in the next week.
+        if prefs.celebrateSpecialDays {
+            let soon = settings.specialDays
+                .map { ($0, $0.daysUntil()) }
+                .filter { $0.1 >= 1 && $0.1 <= 7 }
+                .sorted { $0.1 < $1.1 }
+            for (day, days) in soon {
+                let when = days == 1 ? "tomorrow" : "in \(days) days"
+                menu.addItem(note("\(day.kind.emoji) \(day.shortTitle) \(when)", symbol: "calendar"))
+            }
+            if !soon.isEmpty, today.isEmpty { menu.addItem(.separator()) }
+        }
+
         if prefs.showCountdown, let line = countdownLine(conditions.daysToChristmas) {
             menu.addItem(note(line, symbol: "gift"))
             menu.addItem(.separator())

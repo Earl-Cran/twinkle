@@ -15,6 +15,11 @@ jobs:
           ./build.sh --universal
           test -f build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata
           echo "Shortcuts index: $(wc -c < build/Twinkle.app/Contents/Resources/Metadata.appintents/extract.actionsdata) bytes"
+      - name: Dock experiment (temporary)
+        if: always()
+        run: |
+          sw_vers
+          swift probe/dock.swift 2>&1 | head -60 || true
       - name: Show errors
         if: failure()
         run: |

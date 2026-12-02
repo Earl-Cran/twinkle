@@ -517,13 +517,21 @@ private struct GeneralTab: View {
                     Toggle("Christmas countdown in the menu", isOn: $settings.prefs.showCountdown)
                     Toggle("Hide from screen sharing and screenshots", isOn: $settings.prefs.hideFromCapture)
                     Toggle("Save energy on battery", isOn: $settings.prefs.energySaver)
-                Toggle("Step aside while an app is full screen", isOn: $settings.prefs.pauseInFullScreen)
+                    Toggle("Step aside while an app is full screen", isOn: $settings.prefs.pauseInFullScreen)
+                    Toggle("Step aside while your camera is on", isOn: $settings.prefs.pauseOnCalls)
+                    HStack {
+                        Toggle("Play sounds", isOn: $settings.prefs.sounds)
+                        Spacer()
+                        Button("Listen") { Sounds.play(.chime, force: true) }
+                            .glassButton()
+                            .help("Plays the sound a twinkle makes when it arrives")
+                    }
                     Toggle("Open Twinkle when you log in", isOn: Binding(
                         get: { status.launchAtLogin },
                         set: { status.setLaunchAtLogin($0) }
                     ))
                 } footer: {
-                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode. Stepping aside hides Twinkle during full-screen films, games and slideshows, then brings it back where it was.")
+                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode. Stepping aside hides Twinkle during full-screen films, games and slideshows, and while a video call has your camera on, then brings it back where it was. Twinkle can tell the camera is on without seeing anything through it. Sounds are a chime when a twinkle arrives, a pop for special days, sleigh bells on Christmas morning and fireworks at New Year. They're always silent on a call.")
                         .foregroundStyle(.secondary)
                 }
 
@@ -613,7 +621,27 @@ private struct SpecialDaysTab: View {
                 Toggle("Party colours on the lights all day", isOn: $settings.prefs.partyLights)
                     .disabled(!settings.prefs.celebrateSpecialDays)
             } footer: {
-                Text("On the day, balloons and confetti greet you the first time you use this Mac after 7am, and the lights wear party colours. The dates stay on this Mac. They're never sent anywhere, not even to the paired Mac.")
+                Text("On the day, balloons and confetti greet you the first time you use this Mac after 7am, and the lights wear party colours. Days coming up in the next week show in the menu. The dates stay on this Mac. They're never sent anywhere, not even to the paired Mac.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Toggle("Christmas morning surprise", isOn: $settings.prefs.christmasMorning)
+                    Spacer()
+                    Button("Preview") { NotificationCenter.default.post(name: .twinkleChristmasMorning, object: nil) }
+                        .glassButton()
+                }
+                HStack {
+                    Toggle("Bats on Halloween nights", isOn: $settings.prefs.halloweenBats)
+                    Spacer()
+                    Button("Preview") { NotificationCenter.default.post(name: .twinklePreviewBats, object: nil) }
+                        .glassButton()
+                }
+            } header: {
+                Text("Seasonal moments")
+            } footer: {
+                Text("On Christmas Day, with the Christmas theme, snow and gold stars greet you the first time you use this Mac from 7am. With the Halloween theme, bats flit across the screen now and then after dark, and pumpkin lights flicker like candles.")
                     .foregroundStyle(.secondary)
             }
 

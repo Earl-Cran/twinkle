@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreMediaIO
 import IOKit.ps
 
 /// Things about the outside world that change what Twinkle shows:
@@ -18,6 +19,13 @@ final class Conditions: NSObject, ObservableObject {
     @Published private(set) var paused = false
     /// An app is filling a screen, so Twinkle steps aside.
     @Published private(set) var fullScreenApp = false
+    /// A camera is in use (a video call), so Twinkle steps aside and stays quiet.
+    @Published private(set) var cameraOn = false
+    /// After sunset (or 16:00 until the sunset is known) and before 07:00.
+    @Published private(set) var isDark = false
+
+    /// Hide everything for now: a full-screen app or a video call.
+    var steppingAside: Bool { fullScreenApp || cameraOn }
     @Published private(set) var sunset: Date?
     @Published private(set) var weatherSnowing = false
     @Published private(set) var weatherAmount: Double = 0.5
@@ -53,6 +61,38 @@ final class Conditions: NSObject, ObservableObject {
     @objc private func checkFullScreen() {
         let on = settings.prefs.pauseInFullScreen && Self.frontAppFillsAScreen()
         if on != fullScreenApp { fullScreenApp = on }
+        let camera = settings.prefs.pauseOnCalls && Self.cameraInUse()
+        if camera != cameraOn { cameraOn = camera }
+    }
+
+    /// True while any camera is being used by any app. Asks CoreMediaIO whether each video device is
+    /// "running somewhere", which needs no permission and never touches the picture.
+    static func cameraInUse() -> Bool {
+        var address = CMIOObjectPropertyAddress(
+            mSelector: CMIOObjectPropertySelector(kCMIOHardwarePropertyDevices),
+            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
+            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain))
+        var size: UInt32 = 0
+        guard CMIOObjectGetPropertyDataSize(CMIOObjectID(kCMIOObjectSystemObject), &address, 0, nil, &size) == 0,
+              size > 0 else { return false }
+        let count = Int(size) / MemoryLayout<CMIOObjectID>.size
+        var devices = [CMIOObjectID](repeating: 0, count: count)
+        var used: UInt32 = 0
+        guard CMIOObjectGetPropertyData(CMIOObjectID(kCMIOObjectSystemObject), &address, 0, nil,
+                                        size, &used, &devices) == 0 else { return false }
+        for device in devices {
+            var running = CMIOObjectPropertyAddress(
+                mSelector: CMIOObjectPropertySelector(kCMIODevicePropertyDeviceIsRunningSomewhere),
+                mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeWildcard),
+                mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementWildcard))
+            var value: UInt32 = 0
+            var got: UInt32 = 0
+            if CMIOObjectGetPropertyData(device, &running, 0, nil, UInt32(MemoryLayout<UInt32>.size), &got, &value) == 0,
+               value != 0 {
+                return true
+            }
+        }
+        return false
     }
 
     /// True when the app in front has a window covering a whole display: a full-screen film,
@@ -123,6 +163,15 @@ final class Conditions: NSObject, ObservableObject {
         let hour = cal.component(.hour, from: now)
         let night = hour >= 22 || hour < 7
         if night != isNight { isNight = night }
+
+        // Dark (for Halloween bats): from sunset, or 16:00 until it's known, until 07:00.
+        let nowMinute = hour * 60 + cal.component(.minute, from: now)
+        var sunsetMinute = 16 * 60
+        if let sunset, cal.isDateInToday(sunset) {
+            sunsetMinute = cal.component(.hour, from: sunset) * 60 + cal.component(.minute, from: sunset)
+        }
+        let dark = nowMinute >= sunsetMinute || nowMinute < 7 * 60
+        if dark != isDark { isDark = dark }
 
         // Schedule
         let month = cal.component(.month, from: now)

@@ -363,16 +363,29 @@ final class Strand {
             }
             return
         }
-        if style.pattern == .steady {
+        // Pumpkins flicker like candles inside them, whatever the pattern.
+        let candles = style.bulbStyle == .pumpkin
+        if style.pattern == .steady && !candles {
             if appliedSteady { return }
             appliedSteady = true
         }
+        appliedSteady = appliedSteady && !candles
         let t = time * style.speed
         for b in bulbs {
-            let v = Float(Self.brightness(style.pattern, bulb: b.index, phase: b.phase, rate: b.rate, t: t))
-            b.lit.opacity = v
-            b.glow.opacity = v * 0.9
+            var v = Self.brightness(style.pattern, bulb: b.index, phase: b.phase, rate: b.rate, t: t)
+            if candles { v *= Self.candle(wall, phase: b.phase) }
+            b.lit.opacity = Float(v)
+            b.glow.opacity = Float(v * 0.9)
         }
+    }
+
+    /// A candle's unsteady glow: mostly bright, with quick uneven dips. Between about 0.55 and 1.
+    static func candle(_ t: Double, phase: Double) -> Double {
+        let p = phase * 17
+        let slow = sin(t * 2.3 + p) * sin(t * 0.9 + p * 0.7)
+        let quick = sin(t * 11.7 + p * 3) * sin(t * 7.9 + p * 1.3)
+        let gutter = max(0, sin(t * 0.37 + p * 0.5) - 0.85) * 2.5   // now and then the flame gutters
+        return max(0.5, min(1, 0.86 + 0.08 * slow + 0.07 * quick - gutter))
     }
 
     static func brightness(_ pattern: LightPattern, bulb i: Int, phase: Double, rate: Double, t: Double) -> Double {

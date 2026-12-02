@@ -109,6 +109,11 @@ final class MenuBarLights: NSObject {
         overlays.values.forEach { $0.heartbeat() }
     }
 
+    /// A burst of random twinkling on every string.
+    func sparkle() {
+        overlays.values.forEach { $0.sparkle() }
+    }
+
     // MARK: Sparkle on the hour
 
     private func scheduleSparkle(_ on: Bool) {

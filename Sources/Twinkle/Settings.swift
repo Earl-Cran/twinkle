@@ -376,6 +376,15 @@ struct SpecialDay: Codable, Identifiable, Equatable {
         }
     }
 
+    /// Whole days from `date` until the next time this day comes round (0 if it's today).
+    func daysUntil(from date: Date = Date(), calendar cal: Calendar = .current) -> Int {
+        let today = cal.startOfDay(for: date)
+        for offset in 0...366 {
+            if let d = cal.date(byAdding: .day, value: offset, to: today), isOn(d, calendar: cal) { return offset }
+        }
+        return 366
+    }
+
     /// For the menu: "Alex's birthday".
     var shortTitle: String {
         let who = name.trimmingCharacters(in: .whitespaces)
@@ -430,6 +439,15 @@ struct Prefs: Codable, Equatable {
     /// Balloons and confetti on special days, and party colours on the lights all day.
     var celebrateSpecialDays = true
     var partyLights = true
+    /// Hide everything while a camera is on (a video call).
+    var pauseOnCalls = true
+    /// Soft sounds for twinkles, celebrations and fireworks. Off unless switched on.
+    var sounds = false
+    /// A show on Christmas morning, and bats on Halloween night.
+    var christmasMorning = true
+    var halloweenBats = true
+    /// Snow settles along the top of the Dock.
+    var snowOnDock = true
 
     init() {}
 
@@ -440,6 +458,7 @@ struct Prefs: Codable, Equatable {
         case twinkleCode, senderName, betaUpdates
         case lightsBehindWindows, effectsBehindWindows, pauseInFullScreen, pausedUntil
         case celebrateSpecialDays, partyLights
+        case pauseOnCalls, sounds, christmasMorning, halloweenBats, snowOnDock
     }
 
     init(from decoder: Decoder) throws {
@@ -471,6 +490,11 @@ struct Prefs: Codable, Equatable {
         pausedUntil = try? c.decodeIfPresent(Date.self, forKey: .pausedUntil)
         celebrateSpecialDays = try c.decodeIfPresent(Bool.self, forKey: .celebrateSpecialDays) ?? d.celebrateSpecialDays
         partyLights = try c.decodeIfPresent(Bool.self, forKey: .partyLights) ?? d.partyLights
+        pauseOnCalls = try c.decodeIfPresent(Bool.self, forKey: .pauseOnCalls) ?? d.pauseOnCalls
+        sounds = try c.decodeIfPresent(Bool.self, forKey: .sounds) ?? d.sounds
+        christmasMorning = try c.decodeIfPresent(Bool.self, forKey: .christmasMorning) ?? d.christmasMorning
+        halloweenBats = try c.decodeIfPresent(Bool.self, forKey: .halloweenBats) ?? d.halloweenBats
+        snowOnDock = try c.decodeIfPresent(Bool.self, forKey: .snowOnDock) ?? d.snowOnDock
     }
 }
 

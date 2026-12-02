@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var heartBurst: HeartBurst!
     private var celebration: Celebration!
     private var specialDayWatcher: SpecialDayWatcher!
+    private var bats: BatFlights!
     private var snow: SnowController!
     private var settingsWindow: SettingsWindowController!
     private var statusMenu: StatusMenuController!
@@ -20,6 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         newYear = NewYearShow()
         heartBurst = HeartBurst()
         celebration = Celebration()
+        bats = BatFlights()
         specialDayWatcher = SpecialDayWatcher(settings: settings)
         snow = SnowController(settings: settings)
         settingsWindow = SettingsWindowController(settings: settings)
@@ -50,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
         center.addObserver(self, selector: #selector(twinkleSeen(_:)), name: .twinkleSeen, object: nil)
         center.addObserver(self, selector: #selector(celebrate(_:)), name: .twinkleCelebrate, object: nil)
+        center.addObserver(self, selector: #selector(christmasMorning), name: .twinkleChristmasMorning, object: nil)
+        center.addObserver(self, selector: #selector(previewBats), name: .twinklePreviewBats, object: nil)
 
         Updater.shared.start()
 
@@ -97,18 +101,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBarLights.heartbeat()
         heartBurst.show(from: name, count: count, sent: sent, back: back, preview: preview,
                         hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.chime)
+    }
+
+    @objc private func christmasMorning() {
+        menuBarLights.sparkle()
+        celebration.showChristmasMorning(hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.sleighBells)
+    }
+
+    @objc private func previewBats() {
+        bats.flyNow()
     }
 
     @objc private func celebrate(_ note: Notification) {
         guard let banner = note.object as? String, !banner.isEmpty else { return }
         menuBarLights.heartbeat()
         celebration.show(banner, hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.party)
     }
 
     @objc private func twinkleSeen(_ note: Notification) {
         let name = note.object as? String ?? ""
         let seen = note.userInfo?["seen"] as? Date ?? Date()
         heartBurst.showSeen(by: name, at: seen, hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.seen)
     }
 
     @objc private func screensChanged() {
@@ -136,7 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             behindWindows: prefs.lightsBehindWindows
         )
         menuBarLights.refresh(config: lights, powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture,
-                              sparkleOnHour: prefs.sparkleOnHour, suspended: conditions.fullScreenApp, force: force)
+                              sparkleOnHour: prefs.sparkleOnHour, suspended: conditions.steppingAside, force: force)
         newYear.configure(enabled: prefs.newYearShow, hidden: prefs.hideFromCapture)
         TwinkleLink.shared.configure(code: prefs.twinkleCode)
         HotKeys.setEnabled(prefs.hotKeys)
@@ -155,9 +172,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                   style: style, kind: kind, colors: colours, behindWindows: prefs.effectsBehindWindows),
             powerSaving: conditions.powerSaving,
             hidden: prefs.hideFromCapture,
-            suspended: conditions.fullScreenApp,
+            suspended: conditions.steppingAside,
             force: force
         )
+
+        // Halloween night: bats now and then, after dark.
+        bats.refresh(enabled: prefs.halloweenBats && theme == .halloween && conditions.isDark
+                              && conditions.scheduleActive && !conditions.paused,
+                     suspended: conditions.steppingAside, hidden: prefs.hideFromCapture,
+                     behindWindows: prefs.effectsBehindWindows)
 
         statusMenu.updateBadge(days: conditions.daysToChristmas, show: prefs.showCountdown)
         statusMenu.updateIcon(lightsOn: lights.enabled, colourful: prefs.colourfulIcon, colours: colours,
