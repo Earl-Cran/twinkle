@@ -16,5 +16,5 @@ let icons = CGFloat(1 + pinnedItems + extra.count + folders + 1)
 let dividers = CGFloat(1 + (extra.isEmpty ? 0 : 1))
 let full = icons * tile + dividers * tile * 0.3 + tile * 0.3
 print("screen \(screen.frame.width)x\(screen.frame.height) strip \(strip) tile \(tile) pinned \(pinnedItems) extra \(extra.sorted()) folders \(folders)")
-print("estimate before trimming \(full) pt, after trimming \(full - tile * 0.6) pt")
+print("estimate before trimming \(full) pt, after trimming \(min(full - tile * 0.6, screen.frame.width - 76)) pt")
 print("\(screen.frame.width) \(strip)")

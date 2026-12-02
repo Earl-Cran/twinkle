@@ -84,6 +84,7 @@ enum DockShape {
         let icons = CGFloat(1 + pinnedItems + extra.count + folders + 1)   // Finder … Trash
         let dividers = CGFloat(1 + (extra.isEmpty ? 0 : 1))
         let width = icons * tile + dividers * tile * 0.3 + tile * 0.3
-        return min(width - tile * 0.6, screen.frame.width - 40)
+        // A full Dock stops about 36 points short of each side of the screen; macOS shrinks the icons to fit.
+        return min(width - tile * 0.6, screen.frame.width - 76)
     }
 }
