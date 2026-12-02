@@ -55,8 +55,10 @@ final class BatFlights: NSObject {
     }
 
     private func launch(count: Int) {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let screen = NSScreen.active
         let frame = screen.frame
+        // With Reduce Motion on, bats glide slowly on gentle curves without flapping.
+        let calm = Motion.reduced
         let size = frame.size
         let level = behindWindows
             ? NSWindow.Level.behindWindows
@@ -96,9 +98,10 @@ final class BatFlights: NSObject {
             for k in 1...swoops {
                 let f = CGFloat(k) / CGFloat(swoops)
                 let x = startX + (endX - startX) * f
-                let y = y0 + CGFloat.random(in: -110...110)
+                let swoop: CGFloat = calm ? 0.3 : 1
+                let y = y0 + CGFloat.random(in: -110...110) * swoop
                 let cx = startX + (endX - startX) * (f - 0.5 / CGFloat(swoops))
-                let cy = y + CGFloat.random(in: -120...120)
+                let cy = y + CGFloat.random(in: -120...120) * swoop
                 path.addQuadCurve(to: CGPoint(x: x, y: y), control: CGPoint(x: cx, y: cy))
             }
             bat.position = CGPoint(x: endX, y: y0)
@@ -107,7 +110,7 @@ final class BatFlights: NSObject {
             let duration = Double.random(in: 4.5...7.5) * Double(size.width / 1500)
             let fly = CAKeyframeAnimation(keyPath: "position")
             fly.path = path
-            fly.duration = max(3.5, duration)
+            fly.duration = max(3.5, duration) * (calm ? 1.7 : 1)
             fly.beginTime = now + Double(i) * Double.random(in: 0.15...0.45)
             fly.fillMode = .backwards
             fly.calculationMode = .paced
@@ -117,7 +120,11 @@ final class BatFlights: NSObject {
             flap.repeatCount = .infinity
             flap.calculationMode = .discrete
             bat.add(fly, forKey: "fly")
-            bat.add(flap, forKey: "flap")
+            if calm {
+                bat.contents = frames[1]
+            } else {
+                bat.add(flap, forKey: "flap")
+            }
             longest = max(longest, fly.duration + Double(i) * 0.45)
         }
         w.orderFrontRegardless()

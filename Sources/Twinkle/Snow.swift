@@ -31,6 +31,12 @@ final class SnowController: NSObject {
     private let settings: AppSettings
     private var overlays: [CGDirectDisplayID: SnowOverlay] = [:]
     private var ledgeTimer: Timer?
+    /// Windows are checked 5 times a second while things are changing, and less often once
+    /// they've stayed put for a couple of seconds. (Windows with snow on them are followed every
+    /// frame anyway, so a drag is never missed.)
+    private var ledgeInterval: TimeInterval = 0.2
+    private var lastLedges: [CGWindowID: CGRect] = [:]
+    private var quietChecks = 0
     private var current: EffectsConfig?
     private var powerSaving = false
     private var hidden = true
@@ -91,12 +97,16 @@ final class SnowController: NSObject {
 
     private func startLedgeTracking() {
         // (Also tracks the Dock, when snow settles on it.)
-        if ledgeTimer == nil {
-            ledgeTimer = Timer.scheduledTimer(timeInterval: 0.2, target: self, selector: #selector(updateLedges),
-                                              userInfo: nil, repeats: true)
-            ledgeTimer?.tolerance = 0.05
-        }
+        if ledgeTimer == nil { scheduleLedgeChecks(every: 0.2) }
         updateLedges()
+    }
+
+    private func scheduleLedgeChecks(every interval: TimeInterval) {
+        ledgeTimer?.invalidate()
+        ledgeInterval = interval
+        ledgeTimer = Timer.scheduledTimer(timeInterval: interval, target: self, selector: #selector(updateLedges),
+                                          userInfo: nil, repeats: true)
+        ledgeTimer?.tolerance = interval / 4
     }
 
     private func stopLedgeTracking() {
@@ -114,6 +124,17 @@ final class SnowController: NSObject {
                                       visible: [(dock.minX + inset)...(dock.maxX - inset)]))
         }
         overlays.values.forEach { $0.setLedges(ledges) }
+
+        var frames: [CGWindowID: CGRect] = [:]
+        for l in ledges { frames[l.id] = l.frame }
+        if frames == lastLedges {
+            quietChecks += 1
+            if quietChecks >= 10, ledgeInterval < 0.6 { scheduleLedgeChecks(every: 0.6) }
+        } else {
+            quietChecks = 0
+            lastLedges = frames
+            if ledgeInterval > 0.2 { scheduleLedgeChecks(every: 0.2) }
+        }
     }
 }
 

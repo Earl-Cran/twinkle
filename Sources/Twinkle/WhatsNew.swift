@@ -27,7 +27,7 @@ enum ReleaseNotes {
 /// What the pop-up shows: a new version waiting to be installed, or one that just was.
 @MainActor
 final class WhatsNewModel: ObservableObject {
-    enum Kind { case available, installed, upToDate, offline }
+    enum Kind { case available, installed, upToDate, offline, current }
 
     let kind: Kind
     let version: String
@@ -51,6 +51,7 @@ final class WhatsNewModel: ObservableObject {
         case .available: return isTest ? "A new test version is ready" : "A new version of Twinkle is ready"
         case .installed: return "Twinkle has been updated"
         case .upToDate: return "You're up to date"
+        case .current: return isTest ? "What's new in this test version" : "What's new in Twinkle \(version)"
         case .offline: return "Couldn't check for updates"
         }
     }
@@ -61,6 +62,7 @@ final class WhatsNewModel: ObservableObject {
         case .available: return "Update to \(name). It only takes a moment."
         case .installed: return "You're now on \(name)."
         case .upToDate: return "You have \(name), the newest version."
+        case .current: return "You're on \(name)."
         case .offline: return "Check your internet connection and try again."
         }
     }

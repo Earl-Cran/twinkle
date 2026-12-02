@@ -47,6 +47,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(screensChanged),
                               name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(motionSettingChanged),
+                              name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
         center.addObserver(self, selector: #selector(hotKeyPressed(_:)), name: .twinkleHotKey, object: nil)
         center.addObserver(self, selector: #selector(previewNewYear), name: .twinklePreviewNewYear, object: nil)
         center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
@@ -54,18 +56,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(celebrate(_:)), name: .twinkleCelebrate, object: nil)
         center.addObserver(self, selector: #selector(christmasMorning), name: .twinkleChristmasMorning, object: nil)
         center.addObserver(self, selector: #selector(previewBats), name: .twinklePreviewBats, object: nil)
+        center.addObserver(self, selector: #selector(openSettings), name: .twinkleOpenSettings, object: nil)
 
         Updater.shared.start()
 
         conditions.fetchWeather()
         apply(force: true)
 
-        // First launch: show the settings so people know where things are.
+        // First launch: a short tour of where things are.
         let launchedKey = "hasLaunchedBefore"
         if !UserDefaults.standard.bool(forKey: launchedKey) {
             UserDefaults.standard.set(true, forKey: launchedKey)
-            settingsWindow.show()
+            WelcomeTour.shared.show()
         }
+    }
+
+    @objc private func openSettings() {
+        settingsWindow.show()
+    }
+
+    @objc private func motionSettingChanged() {
+        Motion.refresh()
+        apply(force: true)
     }
 
     /// Opening the app again (e.g. from Launchpad or Finder) shows the settings.
@@ -144,10 +156,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             colours = Celebration.partyHexes
         }
 
+        // Reduce Motion: calmer patterns and slower, stiller snow.
+        var strandStyle = settings.menuBar
+        if Motion.reduced { strandStyle.speed *= 0.5 }
+
         let lights = LightsConfig(
             enabled: settings.menuBarEnabled && conditions.scheduleActive && !conditions.paused,
             allDisplays: settings.allDisplays,
-            style: settings.menuBar,
+            style: strandStyle,
             colors: colours,
             dim: prefs.dimAtNight && conditions.isNight ? 0.45 : 1,
             behindWindows: prefs.lightsBehindWindows
@@ -166,6 +182,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if weatherSnow {
             style.amount = conditions.weatherAmount
             style.wind = conditions.weatherWind
+        }
+        if Motion.reduced {
+            style.speed *= 0.6
+            style.wind *= 0.5
         }
         snow.refresh(
             config: EffectsConfig(enabled: (settings.snowEnabled || weatherSnow) && !conditions.paused,

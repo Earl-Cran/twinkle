@@ -8,3 +8,7 @@ These notes appear in the pop-up when this version is ready to install. Keep eac
 - **Video calls.** Twinkle steps aside while your camera is on, then comes back.
 - **Snow on the Dock.** Snow now settles along the top of the Dock too.
 - **Sounds, if you like.** A chime when a twinkle arrives, sleigh bells on Christmas morning and fireworks at New Year. Switch them on in Settings › General.
+- **On the screen you're using.** Twinkles and celebrations now appear on the screen you're working on.
+- **Lighter on battery.** Steady lights rest when nothing's moving, and Twinkle checks your windows less often when they're still.
+- **Reduce Motion.** With that accessibility setting on, snow falls slower, the lights glow instead of flashing, and bats glide.
+- **What's New** is now in the menu, and new installs get a short welcome tour.

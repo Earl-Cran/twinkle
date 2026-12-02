@@ -88,7 +88,7 @@ final class Celebration: NSObject {
 
     func show(_ banner: String, hidden: Bool) {
         close()
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let screen = NSScreen.active
         let frame = screen.frame
         let size = frame.size
         let scale = screen.backingScaleFactor
@@ -171,7 +171,7 @@ final class Celebration: NSObject {
     /// Christmas morning: a flurry of snow, gold stars bursting and twinkling, and "Merry Christmas!".
     func showChristmasMorning(hidden: Bool) {
         close()
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        let screen = NSScreen.active
         let frame = screen.frame
         let size = frame.size
         let scale = screen.backingScaleFactor
@@ -331,8 +331,8 @@ final class Celebration: NSObject {
         cell.emissionRange = .pi / 5
         cell.yAcceleration = -120
         cell.xAcceleration = 6
-        cell.spin = 3
-        cell.spinRange = 6
+        cell.spin = Motion.reduced ? 0.5 : 3
+        cell.spinRange = Motion.reduced ? 1 : 6
         cell.scale = 0.6
         cell.scaleRange = 0.3
         cell.alphaSpeed = -0.08

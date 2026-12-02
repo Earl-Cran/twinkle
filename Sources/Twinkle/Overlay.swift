@@ -104,6 +104,11 @@ final class LightsOverlay {
     private let start = CACurrentMediaTime()
     /// Runs every frame before the lights animate (used to follow a moving window).
     var beforeStep: (() -> Void)?
+    /// Steady lights that nobody is touching don't need redrawing: the frame clock rests,
+    /// and a cheap timer watches for the pointer coming near.
+    private var resting = false
+    private var idleSince: CFTimeInterval?
+    private var restTimer: Timer?
 
     init(level: NSWindow.Level) {
         window = OverlayWindow(level: level)
@@ -126,6 +131,7 @@ final class LightsOverlay {
         strand = s
         CATransaction.commit()
         window.orderFrontRegardless()
+        wake()
     }
 
     func hide() { window.orderOut(nil) }
@@ -134,7 +140,7 @@ final class LightsOverlay {
     func setSuspended(_ suspended: Bool) {
         if suspended != isSuspended {
             isSuspended = suspended
-            view.setPaused(suspended)
+            view.setPaused(suspended || resting)
             if !suspended { window.orderFrontRegardless() }
         }
         // Rebuilding the lights brings the window back, so check every time.
@@ -144,18 +150,58 @@ final class LightsOverlay {
 
     func setPowerSaving(_ saving: Bool) { view.setFPS(saving ? 15 : 30) }
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }
-    func sparkle() { strand?.sparkle() }
-    func heartbeat() { strand?.heartbeat() }
+    func sparkle() { strand?.sparkle(); wake() }
+    func heartbeat() { strand?.heartbeat(); wake() }
 
     private func tick(_ link: CADisplayLink) {
         beforeStep?()
         guard let strand, window.isVisible else { return }
-        let m = NSEvent.mouseLocation
-        let local = CGPoint(x: m.x - window.frame.minX, y: m.y - window.frame.minY)
+        let local = pointer()
         strand.step(time: CACurrentMediaTime() - start, dt: link.clampedDelta, mouse: local)
+        // Following a window needs every frame, so only rest when nothing is attached.
+        if beforeStep == nil, strand.isIdle {
+            let now = CACurrentMediaTime()
+            if let since = idleSince {
+                if now - since > 1 { rest() }
+            } else {
+                idleSince = now
+            }
+        } else {
+            idleSince = nil
+        }
+    }
+
+    private func pointer() -> CGPoint {
+        let m = NSEvent.mouseLocation
+        return CGPoint(x: m.x - window.frame.minX, y: m.y - window.frame.minY)
+    }
+
+    private func rest() {
+        guard !resting else { return }
+        resting = true
+        view.setPaused(true)
+        restTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let strand = self.strand else { return }
+                if strand.pointerNear(self.pointer()) || !strand.isIdle { self.wake() }
+            }
+        }
+        restTimer?.tolerance = 0.03
+    }
+
+    /// Starts redrawing again: something is about to change.
+    func wake() {
+        idleSince = nil
+        restTimer?.invalidate()
+        restTimer = nil
+        guard resting else { return }
+        resting = false
+        view.setPaused(isSuspended)
     }
 
     func close() {
+        restTimer?.invalidate()
+        restTimer = nil
         view.stop()
         view.onFrame = nil
         beforeStep = nil
@@ -174,5 +220,43 @@ extension NSScreen {
         let h = frame.maxY - visibleFrame.maxY
         if h > 0 { return h }
         return max(safeAreaInsets.top, NSStatusBar.system.thickness)
+    }
+}
+
+extension NSScreen {
+    /// The screen you're working on: the one with the front app's window, or failing that the
+    /// pointer's, or the main display. Window positions need no permission to read.
+    @MainActor
+    static var active: NSScreen {
+        let screens = NSScreen.screens
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier,
+           let primary = screens.first,
+           let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
+                                                 kCGNullWindowID) as? [[String: Any]] {
+            for w in list {
+                guard (w[kCGWindowOwnerPID as String] as? Int32) == front.processIdentifier,
+                      (w[kCGWindowLayer as String] as? Int) == 0,
+                      let dict = w[kCGWindowBounds as String] as? NSDictionary,
+                      let r = CGRect(dictionaryRepresentation: dict as CFDictionary),
+                      r.width > 100, r.height > 60
+                else { continue }
+                let centre = CGPoint(x: r.midX, y: primary.frame.maxY - r.midY)
+                if let s = screens.first(where: { $0.frame.contains(centre) }) { return s }
+            }
+        }
+        let pointer = NSEvent.mouseLocation
+        if let s = screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) { return s }
+        return screens.first ?? NSScreen.main!
+    }
+}
+
+/// The system's Reduce Motion setting (System Settings › Accessibility › Display), kept up to date.
+@MainActor
+enum Motion {
+    private(set) static var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+
+    static func refresh() {
+        reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 }

@@ -262,6 +262,21 @@ final class Strand {
         CATransaction.commit()
     }
 
+    /// Nothing will change on screen until something happens: steady lights, at rest, with no
+    /// sparkle or heartbeat going. (Pumpkins flicker, so they never rest.)
+    var isIdle: Bool {
+        let wall = CACurrentMediaTime()
+        return settled && appliedSteady && style.pattern == .steady && style.bulbStyle != .pumpkin
+            && wall >= sparkleUntil && wall >= heartbeatUntil
+    }
+
+    /// Whether the pointer is close enough to push the lights.
+    func pointerNear(_ m: CGPoint) -> Bool {
+        guard plan.interactive, !bounds.isNull else { return false }
+        let radius = 46 + geo.length * 2.2
+        return bounds.insetBy(dx: -radius, dy: -radius).contains(m)
+    }
+
     /// Returns true when the cable moved this frame.
     private func stepPhysics(dt: CGFloat, mouse: CGPoint?) -> Bool {
         guard let anchor = plan.anchors.first else { return false }
@@ -346,7 +361,12 @@ final class Strand {
         if wall < heartbeatUntil {
             appliedSteady = false
             let beat = (wall - heartbeatStart).truncatingRemainder(dividingBy: 1.0)
-            let v: Float = (beat < 0.12 || (beat > 0.24 && beat < 0.38)) ? 1 : 0.15
+            var v: Float = (beat < 0.12 || (beat > 0.24 && beat < 0.38)) ? 1 : 0.15
+            if Motion.reduced {
+                // A slow, soft swell instead of a quick double flash.
+                let t = (wall - heartbeatStart) / (heartbeatUntil - heartbeatStart)
+                v = Float(0.55 + 0.45 * sin(.pi * t))
+            }
             for b in bulbs {
                 b.lit.opacity = v
                 b.glow.opacity = v
@@ -357,7 +377,11 @@ final class Strand {
             appliedSteady = false
             let frame = Int(wall * 14)
             for b in bulbs {
-                let v: Float = hash01(b.index, frame) > 0.45 ? 1 : 0.12
+                var v: Float = hash01(b.index, frame) > 0.45 ? 1 : 0.12
+                if Motion.reduced {
+                    // A gentle ripple along the string instead of random flashing.
+                    v = Float(0.6 + 0.4 * sin(wall * 2.4 - Double(b.index) * 0.5))
+                }
                 b.lit.opacity = v
                 b.glow.opacity = v
             }

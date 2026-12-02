@@ -337,7 +337,7 @@ final class HeartBurst: NSObject {
 
     private func present(message: String, detail: String?, hearts: Int, showFor: Double, reply: Reply, hidden: Bool) {
         close()
-        guard let screen = NSScreen.screens.first else { return }
+        let screen = NSScreen.active
         let height: CGFloat = 320
         let frame = CGRect(x: screen.frame.minX, y: screen.frame.maxY - height,
                            width: screen.frame.width, height: height)

@@ -593,6 +593,8 @@ private struct GeneralTab: View {
 
             if part == .general {
                 Section {
+                    Button("Show the Welcome Tour") { WelcomeTour.shared.show() }
+                        .glassButton()
                     Button("Quit Twinkle") { NSApp.terminate(nil) }
                         .glassButton()
                 }

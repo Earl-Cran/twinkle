@@ -248,6 +248,11 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         checkItem.image = symbol("arrow.triangle.2.circlepath")
         menu.addItem(checkItem)
 
+        let newsItem = NSMenuItem(title: "What's New…", action: #selector(showWhatsNew), keyEquivalent: "")
+        newsItem.target = self
+        newsItem.image = symbol("sparkles")
+        menu.addItem(newsItem)
+
         let prefsItem = NSMenuItem(title: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         prefsItem.target = self
         prefsItem.image = symbol("gearshape")
@@ -323,6 +328,10 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         return f.string(from: date)
     }
     @objc private func checkForUpdates() { Updater.shared.checkNow(report: true) }
+    @objc private func showWhatsNew() {
+        WhatsNewWindow.shared.show(WhatsNewModel(kind: .current, version: Updater.shared.currentVersion,
+                                                 notes: ReleaseNotes.bundled()))
+    }
     @objc private func sendTwinkle() {
         TwinkleLink.shared.send(name: settings.prefs.senderName)
     }
