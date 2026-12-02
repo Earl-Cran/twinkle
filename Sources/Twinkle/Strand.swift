@@ -47,6 +47,10 @@ final class Strand {
     private var sparkleUntil: CFTimeInterval = 0
     private var heartbeatStart: CFTimeInterval = 0
     private var heartbeatUntil: CFTimeInterval = 0
+    private var pulseStart: CFTimeInterval = 0
+    private var pulseUntil: CFTimeInterval = 0
+    /// The focus timer's progress last drawn (see `focusStep`).
+    private var appliedFocus = -1
 
     private struct Bulb {
         let container: CALayer
@@ -267,7 +271,22 @@ final class Strand {
     var isIdle: Bool {
         let wall = CACurrentMediaTime()
         return settled && appliedSteady && style.pattern == .steady && style.bulbStyle != .pumpkin
-            && wall >= sparkleUntil && wall >= heartbeatUntil
+            && wall >= sparkleUntil && wall >= heartbeatUntil && wall >= pulseUntil
+            && focusStep() == appliedFocus
+    }
+
+    /// While a focus timer runs: how many bulbs are lit, counting from the left, in eighths of a
+    /// bulb (so the last one fades out in a few steps rather than every frame). -1 with no timer.
+    private func focusStep() -> Int {
+        let timer = FocusTimer.shared
+        guard timer.isRunning else { return -1 }
+        return Int((timer.litFraction * Double(bulbs.count) * 8).rounded(.up))
+    }
+
+    /// How lit a bulb is for the focus timer: 1, then fading to 0 as its turn comes.
+    private func focusLevel(_ index: Int, step: Int) -> Float {
+        guard step >= 0 else { return 1 }
+        return Float(max(0, min(1, Double(step) / 8 - Double(index))))
     }
 
     /// Whether the pointer is close enough to push the lights.
@@ -350,6 +369,12 @@ final class Strand {
         sparkleUntil = CACurrentMediaTime() + seconds
     }
 
+    /// Three slow, soft pulses: something's about to start.
+    func remind(for seconds: Double = 4.5) {
+        pulseStart = CACurrentMediaTime()
+        pulseUntil = pulseStart + seconds
+    }
+
     /// "Ba-dum, ba-dum": every bulb pulses together like a heartbeat (when a twinkle arrives).
     func heartbeat(for seconds: Double = 4) {
         heartbeatStart = CACurrentMediaTime()
@@ -358,6 +383,21 @@ final class Strand {
 
     private func applyBrightness(time: Double) {
         let wall = CACurrentMediaTime()
+        let focus = focusStep()
+        if wall < pulseUntil {
+            appliedSteady = false
+            let t = wall - pulseStart
+            var v = Float(0.25 + 0.75 * (0.5 + 0.5 * cos(2 * .pi * t / 1.5)))
+            if Motion.reduced {
+                v = Float(0.55 + 0.45 * cos(2 * .pi * t / (pulseUntil - pulseStart)))
+            }
+            for b in bulbs {
+                let f = focusLevel(b.index, step: focus)
+                b.lit.opacity = v * f
+                b.glow.opacity = v * f
+            }
+            return
+        }
         if wall < heartbeatUntil {
             appliedSteady = false
             let beat = (wall - heartbeatStart).truncatingRemainder(dividingBy: 1.0)
@@ -368,8 +408,9 @@ final class Strand {
                 v = Float(0.55 + 0.45 * sin(.pi * t))
             }
             for b in bulbs {
-                b.lit.opacity = v
-                b.glow.opacity = v
+                let f = focusLevel(b.index, step: focus)
+                b.lit.opacity = v * f
+                b.glow.opacity = v * f
             }
             return
         }
@@ -382,24 +423,27 @@ final class Strand {
                     // A gentle ripple along the string instead of random flashing.
                     v = Float(0.6 + 0.4 * sin(wall * 2.4 - Double(b.index) * 0.5))
                 }
-                b.lit.opacity = v
-                b.glow.opacity = v
+                let f = focusLevel(b.index, step: focus)
+                b.lit.opacity = v * f
+                b.glow.opacity = v * f
             }
             return
         }
         // Pumpkins flicker like candles inside them, whatever the pattern.
         let candles = style.bulbStyle == .pumpkin
         if style.pattern == .steady && !candles {
-            if appliedSteady { return }
+            if appliedSteady && appliedFocus == focus { return }
             appliedSteady = true
         }
         appliedSteady = appliedSteady && !candles
+        appliedFocus = focus
         let t = time * style.speed
         for b in bulbs {
             var v = Self.brightness(style.pattern, bulb: b.index, phase: b.phase, rate: b.rate, t: t)
             if candles { v *= Self.candle(wall, phase: b.phase) }
-            b.lit.opacity = Float(v)
-            b.glow.opacity = Float(v * 0.9)
+            let f = Double(focusLevel(b.index, step: focus))
+            b.lit.opacity = Float(v * f)
+            b.glow.opacity = Float(v * 0.9 * f)
         }
     }
 

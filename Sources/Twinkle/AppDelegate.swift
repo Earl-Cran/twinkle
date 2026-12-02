@@ -40,6 +40,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.apply(force: false) }
             .store(in: &cancellables)
+        // The focus timer's minutes, beside the icon.
+        FocusTimer.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateBadge() }
+            .store(in: &cancellables)
 
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(screensChanged),
@@ -57,6 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(christmasMorning), name: .twinkleChristmasMorning, object: nil)
         center.addObserver(self, selector: #selector(previewBats), name: .twinklePreviewBats, object: nil)
         center.addObserver(self, selector: #selector(openSettings), name: .twinkleOpenSettings, object: nil)
+        center.addObserver(self, selector: #selector(focusDone), name: .twinkleFocusDone, object: nil)
+        center.addObserver(self, selector: #selector(meetingSoon(_:)), name: .twinkleMeetingSoon, object: nil)
 
         Updater.shared.start()
 
@@ -73,6 +80,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         settingsWindow.show()
+    }
+
+    /// The focus timer has run out: the lights sparkle and say it's time for a break.
+    @objc private func focusDone() {
+        guard !settings.isPaused, !conditions.steppingAside else { return }
+        menuBarLights.sparkle()
+        Toast.show("Time for a break ✨", detail: "Your focus timer has finished", colours: Toast.focusColours,
+                   shadow: Toast.focusShadow, hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.chime)
+    }
+
+    /// Something in the calendar starts soon: three soft pulses and its name. Quiet on a call.
+    @objc private func meetingSoon(_ note: Notification) {
+        guard !settings.isPaused, !conditions.steppingAside else { return }
+        let title = note.object as? String ?? "Something in your calendar"
+        let start = note.userInfo?["start"] as? Date ?? Date().addingTimeInterval(300)
+        menuBarLights.remind()
+        Toast.show(title, detail: MeetingWatcher.whenText(start), colours: Toast.meetingColours,
+                   shadow: Toast.meetingShadow, hidden: settings.prefs.hideFromCapture)
+        Sounds.play(.seen)
+    }
+
+    private func updateBadge() {
+        statusMenu.updateBadge(StatusMenuController.badge(prefs: settings.prefs,
+                                                          daysToChristmas: conditions.daysToChristmas,
+                                                          specialDays: settings.specialDays))
     }
 
     @objc private func motionSettingChanged() {
@@ -203,7 +236,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      suspended: conditions.steppingAside, hidden: prefs.hideFromCapture,
                      behindWindows: prefs.effectsBehindWindows)
 
-        statusMenu.updateBadge(days: conditions.daysToChristmas, show: prefs.showCountdown)
+        MeetingWatcher.shared.configure(enabled: prefs.meetingWarning, minutes: prefs.meetingMinutes)
+        updateBadge()
         statusMenu.updateIcon(lightsOn: lights.enabled, colourful: prefs.colourfulIcon, colours: colours,
                               pattern: settings.menuBar.pattern, speed: settings.menuBar.speed)
     }

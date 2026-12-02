@@ -12,3 +12,6 @@ These notes appear in the pop-up when this version is ready to install. Keep eac
 - **Lighter on battery.** Steady lights rest when nothing's moving, and Twinkle checks your windows less often when they're still.
 - **Reduce Motion.** With that accessibility setting on, snow falls slower, the lights glow instead of flashing, and bats glide.
 - **What's New** is now in the menu, and new installs get a short welcome tour.
+- **Focus timer.** Start one from the menu and the bulbs go out one by one as it runs down, with the minutes left beside the icon. When it's done, the lights sparkle for a break.
+- **Countdown to special days.** The number beside the icon can count down to the next birthday or anniversary as well as Christmas. Choose in Settings › Everyday.
+- **Meeting reminders.** Switch them on in Settings › Everyday and the lights pulse gently a few minutes before anything in your calendar.

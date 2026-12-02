@@ -64,11 +64,37 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         item.button?.image = StatusIcon.make(colours: colours.isEmpty ? nil : colours, levels: levels)
     }
 
-    /// A little "12" next to the icon through December.
-    func updateBadge(days: Int, show: Bool) {
-        let month = Calendar.current.component(.month, from: Date())
-        let title = show && month == 12 && (1...24).contains(days) ? " \(days)" : ""
+    /// A little "12" (or "🎂 5", or "18m" during a focus timer) next to the icon.
+    func updateBadge(_ title: String) {
         if item.button?.title != title { item.button?.title = title }
+    }
+
+    /// What to show beside the icon: the focus timer's minutes, else the chosen countdown.
+    static func badge(prefs: Prefs, daysToChristmas: Int, specialDays: [SpecialDay]) -> String {
+        let focus = FocusTimer.shared
+        if focus.isRunning { return " \(focus.minutesLeft)m" }
+        guard prefs.showCountdown else { return "" }
+
+        // Christmas through December; birthdays and anniversaries from a month before.
+        let december = Calendar.current.component(.month, from: Date()) == 12
+        let christmas: Int? = december && (1...24).contains(daysToChristmas) ? daysToChristmas : nil
+        let special = prefs.celebrateSpecialDays
+            ? specialDays.map { ($0, $0.daysUntil()) }.filter { $0.1 <= 30 }.min { $0.1 < $1.1 }
+            : nil
+        func christmasText(_ days: Int) -> String { " \(days)" }
+        func specialText(_ s: (SpecialDay, Int)) -> String {
+            s.1 == 0 ? " \(s.0.kind.emoji)" : " \(s.0.kind.emoji) \(s.1)"
+        }
+
+        switch prefs.countdownTo {
+        case .christmas:
+            return christmas.map(christmasText) ?? ""
+        case .specialDays:
+            return special.map(specialText) ?? ""
+        case .sooner:
+            if let s = special, s.1 < (christmas ?? .max) { return specialText(s) }
+            return christmas.map(christmasText) ?? ""
+        }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -110,7 +136,7 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             if !soon.isEmpty, today.isEmpty { menu.addItem(.separator()) }
         }
 
-        if prefs.showCountdown, let line = countdownLine(conditions.daysToChristmas) {
+        if prefs.showCountdown, prefs.countdownTo != .specialDays, let line = countdownLine(conditions.daysToChristmas) {
             menu.addItem(note(line, symbol: "gift"))
             menu.addItem(.separator())
         }
@@ -162,6 +188,27 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             pauseItem.submenu = pauses
             pauseItem.image = symbol("pause")
             menu.addItem(pauseItem)
+        }
+
+        let focus = FocusTimer.shared
+        if focus.isRunning {
+            menu.addItem(note("Focus: \(FocusTimer.leftText(focus.minutesLeft))", symbol: "timer"))
+            let stop = NSMenuItem(title: "Stop Focus Timer", action: #selector(stopFocus), keyEquivalent: "")
+            stop.target = self
+            stop.image = symbol("stop.circle")
+            menu.addItem(stop)
+        } else {
+            let lengths = NSMenu()
+            for minutes in FocusTimer.lengths {
+                let i = NSMenuItem(title: FocusTimer.title(minutes), action: #selector(startFocus(_:)), keyEquivalent: "")
+                i.target = self
+                i.tag = minutes
+                lengths.addItem(i)
+            }
+            let focusItem = NSMenuItem(title: "Focus Timer", action: nil, keyEquivalent: "")
+            focusItem.submenu = lengths
+            focusItem.image = symbol("timer")
+            menu.addItem(focusItem)
         }
 
         menu.addItem(.separator())
@@ -315,6 +362,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
     @objc private func pauseFor(_ sender: NSMenuItem) { settings.pause(minutes: sender.tag > 0 ? sender.tag : nil) }
     @objc private func pauseUntilTomorrow() { settings.pauseUntilTomorrow() }
     @objc private func resumeAll() { settings.resume() }
+    @objc private func startFocus(_ sender: NSMenuItem) { FocusTimer.shared.start(minutes: sender.tag) }
+    @objc private func stopFocus() { FocusTimer.shared.stop() }
     @objc private func celebrateAgain() {
         let banner = settings.specialDaysToday.map { $0.banner() }.joined(separator: "  ·  ")
         NotificationCenter.default.post(name: .twinkleCelebrate, object: banner)

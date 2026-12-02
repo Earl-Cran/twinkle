@@ -36,7 +36,7 @@ final class SettingsWindowController {
 
 /// The settings panes, listed in the sidebar.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case lights, effects, schedule, twinkles, specialDays, general, updates
+    case lights, effects, schedule, twinkles, specialDays, everyday, general, updates
 
     var id: String { rawValue }
 
@@ -47,6 +47,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .schedule: return "Schedule"
         case .twinkles: return "Send a Twinkle"
         case .specialDays: return "Special Days"
+        case .everyday: return "Everyday"
         case .general: return "General"
         case .updates: return "Updates"
         }
@@ -59,6 +60,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .schedule: return "clock.fill"
         case .twinkles: return "heart.fill"
         case .specialDays: return "gift.fill"
+        case .everyday: return "timer"
         case .general: return "gearshape.fill"
         case .updates: return "arrow.down.circle.fill"
         }
@@ -72,6 +74,7 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .schedule: return Color(red: 0.55, green: 0.40, blue: 0.95)
         case .twinkles: return Color(red: 0.93, green: 0.22, blue: 0.45)
         case .specialDays: return Color(red: 1.0, green: 0.55, blue: 0.15)
+        case .everyday: return Color(red: 0.10, green: 0.66, blue: 0.70)
         case .general: return Color(white: 0.55)
         case .updates: return Color(red: 0.20, green: 0.72, blue: 0.45)
         }
@@ -132,6 +135,8 @@ struct SettingsView: View {
             GeneralTab(part: .twinkles, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
         case .specialDays:
             SpecialDaysTab(settings: settings)
+        case .everyday:
+            EverydayTab(settings: settings, focus: FocusTimer.shared, meetings: MeetingWatcher.shared)
         case .general:
             GeneralTab(part: .general, settings: settings, status: status, conditions: conditions, updater: updater, link: link)
         case .updates:
@@ -516,7 +521,6 @@ private struct GeneralTab: View {
                     Text("⌃⌥L switches the lights on and off. ⌃⌥S does the same for snow (or the theme's effect). They work from any app.")
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                    Toggle("Christmas countdown in the menu", isOn: $settings.prefs.showCountdown)
                     Toggle("Hide from screen sharing and screenshots", isOn: $settings.prefs.hideFromCapture)
                     Toggle("Save energy on battery", isOn: $settings.prefs.energySaver)
                     Toggle("Step aside while an app is full screen", isOn: $settings.prefs.pauseInFullScreen)
@@ -533,7 +537,7 @@ private struct GeneralTab: View {
                         set: { status.setLaunchAtLogin($0) }
                     ))
                 } footer: {
-                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode. Stepping aside hides Twinkle during full-screen films, games and slideshows, and while a video call has your camera on, then brings it back where it was. Twinkle can tell the camera is on without seeing anything through it. Sounds are a chime when a twinkle arrives, a pop for special days, sleigh bells on Christmas morning and fireworks at New Year. They're always silent on a call.")
+                    Text("Saving energy halves the frame rate while you're on battery or in Low Power Mode. Stepping aside hides Twinkle during full-screen films, games and slideshows, and while a video call has your camera on, then brings it back where it was. Twinkle can tell the camera is on without seeing anything through it. Sounds are a chime when a twinkle arrives or a focus timer ends, a soft note before meetings, a pop for special days, sleigh bells on Christmas morning and fireworks at New Year. They're always silent on a call.")
                         .foregroundStyle(.secondary)
                 }
 
@@ -610,6 +614,92 @@ extension GeneralTab {
             settings.prefs.twinkleCode = code
             link.codeEntry = ""
         }
+    }
+}
+
+// MARK: - Everyday
+
+private struct EverydayTab: View {
+    @ObservedObject var settings: AppSettings
+    @ObservedObject var focus: FocusTimer
+    @ObservedObject var meetings: MeetingWatcher
+
+    private static let leadTimes = [1, 2, 5, 10, 15]
+
+    var body: some View {
+        Form {
+            Section {
+                if focus.isRunning {
+                    HStack {
+                        Label(FocusTimer.leftText(focus.minutesLeft), systemImage: "timer")
+                        Spacer()
+                        Button("Stop") { focus.stop() }
+                            .glassButton()
+                    }
+                } else {
+                    HStack {
+                        Text("Start one")
+                        Spacer()
+                        ForEach(FocusTimer.lengths, id: \.self) { minutes in
+                            Button(minutes == 60 ? "1 hour" : "\(minutes) min") { focus.start(minutes: minutes) }
+                                .glassButton()
+                        }
+                    }
+                }
+            } header: {
+                Text("Focus timer")
+            } footer: {
+                Text("You can also start one from Twinkle's menu or the Shortcuts app. The bulbs go out one by one as the time runs down, and the minutes left show beside the menu bar icon. When it's done the lights sparkle: time for a break.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Toggle("Countdown beside the menu bar icon", isOn: $settings.prefs.showCountdown)
+                Picker("Count down to", selection: $settings.prefs.countdownTo) {
+                    ForEach(CountdownTarget.allCases) { Text($0.title).tag($0) }
+                }
+                .disabled(!settings.prefs.showCountdown)
+            } header: {
+                Text("Countdown")
+            } footer: {
+                Text("Christmas counts down through December. Birthdays and anniversaries count down from a month before, with 🎂 or 💍 beside the number; add them in Special Days.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Toggle("Pulse the lights before meetings", isOn: $settings.prefs.meetingWarning)
+                    Spacer()
+                    Button("Preview") {
+                        NotificationCenter.default.post(name: .twinkleMeetingSoon, object: "Team catch-up",
+                                                        userInfo: ["start": Date().addingTimeInterval(TimeInterval(settings.prefs.meetingMinutes * 60))])
+                    }
+                    .glassButton()
+                }
+                Picker("How long before", selection: $settings.prefs.meetingMinutes) {
+                    ForEach(Self.leadTimes, id: \.self) { m in
+                        Text(m == 1 ? "1 minute" : "\(m) minutes").tag(m)
+                    }
+                }
+                .disabled(!settings.prefs.meetingWarning)
+                if settings.prefs.meetingWarning, meetings.access == .denied {
+                    HStack {
+                        Text("Twinkle isn't allowed to see your calendars.")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Open Privacy Settings") { MeetingWatcher.openPrivacySettings() }
+                            .glassButton()
+                    }
+                }
+            } header: {
+                Text("Meetings")
+            } footer: {
+                Text("A few minutes before anything in your calendar starts, the lights pulse gently three times and its name appears at the top of the screen. All-day events and ones you've declined are skipped, and it stays quiet if you're already on a call. The first time, macOS asks whether Twinkle may see your calendars. They're read on this Mac only and never sent anywhere.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .onAppear { meetings.recheck() }
     }
 }
 

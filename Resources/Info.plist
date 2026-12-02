@@ -28,6 +28,10 @@
 	<string>public.app-category.entertainment</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Twinkle reads your calendars on this Mac so it can pulse the lights a few minutes before a meeting. Nothing is sent anywhere.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Twinkle reads your calendars on this Mac so it can pulse the lights a few minutes before a meeting. Nothing is sent anywhere.</string>
 	<key>TwinkleUpdateRepo</key>
 	<string>Earl-Cran/twinkle-releases</string>
 	<key>CFBundleURLTypes</key>

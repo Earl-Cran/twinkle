@@ -152,6 +152,7 @@ final class LightsOverlay {
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }
     func sparkle() { strand?.sparkle(); wake() }
     func heartbeat() { strand?.heartbeat(); wake() }
+    func remind() { strand?.remind(); wake() }
 
     private func tick(_ link: CADisplayLink) {
         beforeStep?()

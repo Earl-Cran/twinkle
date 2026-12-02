@@ -37,15 +37,17 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Schedule:** only during the festive season, only in the evening, or both.
 - **Pause** from the menu for half an hour, an hour or until tomorrow. Twinkle also steps aside by itself during full-screen films, games and slideshows, and while your camera is on for a video call.
 - **Special days:** add birthdays and anniversaries, and on the day balloons and confetti greet you and the lights wear party colours. Days coming up in the next week show in the menu. The dates stay on that Mac and are never sent anywhere.
-- **Christmas countdown** in the menu.
+- **A countdown beside the menu bar icon:** days to Christmas through December, or to the next birthday or anniversary from a month before, or whichever comes first.
+- **Focus timer:** start one from the menu and the bulbs go out one by one as it runs down, with the minutes left beside the icon. When it ends the lights sparkle: time for a break.
+- **Meeting reminders**, if you switch them on: a few minutes before anything in your calendar, the lights pulse gently and its name appears at the top of the screen. Needs Calendar access; the calendars are read on that Mac only.
 - **Hide from screen sharing and screenshots**, a **battery saver** and **Open at login**. Steady lights rest when nothing's moving, to save energy.
 - **Reduce Motion** is respected: slower snow, glowing rather than flashing lights, and gliding bats.
 - **A welcome tour** for new installs, and **What's New** in the menu.
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
-- **Sounds**, if you like: a chime when a twinkle arrives, sleigh bells on Christmas morning and fireworks at New Year. All made in code, off by default and silent on calls.
+- **Sounds**, if you like: a chime when a twinkle arrives or a focus timer ends, a soft note before meetings, sleigh bells on Christmas morning and fireworks at New Year. All made in code, off by default and silent on calls.
 - **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent. You get a note when it's been seen, and a **Twinkle back** button sends one straight back.
-- **Shortcuts actions:** lights, snow, theme, colours, pattern, bulbs, pause, resume and Send a Twinkle, ready to use in the Shortcuts app and with Siri.
-- **Automation through `twinkle://` links** too, e.g. `twinkle://snow/toggle`, `twinkle://pause/60` or `twinkle://theme/halloween`.
+- **Shortcuts actions:** lights, snow, theme, colours, pattern, bulbs, pause, resume, focus timer and Send a Twinkle, ready to use in the Shortcuts app and with Siri.
+- **Automation through `twinkle://` links** too, e.g. `twinkle://snow/toggle`, `twinkle://pause/60`, `twinkle://focus/25` or `twinkle://theme/halloween`.
 
 ## How new versions get published
 
@@ -92,6 +94,8 @@ Sources/Twinkle/
   Celebration.swift                   Special days and Christmas morning
   Bats.swift, Sounds.swift            Halloween bats; sounds made in code
   WelcomeTour.swift                   The first-run tour
+  FocusTimer.swift, Meetings.swift    The focus timer; pulses before meetings
+  Toast.swift                         Short messages under the lights
   DockShape.swift                     Where the Dock is, for snow on it
   Intents.swift                       Shortcuts actions (indexed by build.sh)
   Robin.swift, Snowman.swift          The visitors

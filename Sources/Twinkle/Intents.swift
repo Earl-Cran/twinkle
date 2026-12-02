@@ -258,6 +258,35 @@ struct SendTwinkleIntent: AppIntent {
     }
 }
 
+struct StartFocusTimerIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start Focus Timer"
+    static var description = IntentDescription("Starts a focus timer: Twinkle's bulbs go out one by one as it runs down.")
+
+    @Parameter(title: "Minutes", default: 25)
+    var minutes: Int
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Start a \(\.$minutes)-minute focus timer in Twinkle")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        FocusTimer.shared.start(minutes: minutes)
+        return .result()
+    }
+}
+
+struct StopFocusTimerIntent: AppIntent {
+    static var title: LocalizedStringResource = "Stop Focus Timer"
+    static var description = IntentDescription("Stops Twinkle's focus timer and lights every bulb again.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        FocusTimer.shared.stop()
+        return .result()
+    }
+}
+
 // MARK: - Ready-made shortcuts (no setting up needed; Siri and Spotlight know these)
 
 struct TwinkleShortcuts: AppShortcutsProvider {
@@ -274,6 +303,9 @@ struct TwinkleShortcuts: AppShortcutsProvider {
         AppShortcut(intent: PauseTwinkleIntent(),
                     phrases: ["Pause \(.applicationName)"],
                     shortTitle: "Pause", systemImageName: "pause")
+        AppShortcut(intent: StartFocusTimerIntent(),
+                    phrases: ["Start a \(.applicationName) focus timer", "Focus with \(.applicationName)"],
+                    shortTitle: "Focus Timer", systemImageName: "timer")
         AppShortcut(intent: SendTwinkleIntent(),
                     phrases: ["Send a twinkle with \(.applicationName)", "Send a \(.applicationName)"],
                     shortTitle: "Send a Twinkle", systemImageName: "heart.fill")

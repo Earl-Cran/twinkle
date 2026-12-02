@@ -109,6 +109,11 @@ final class MenuBarLights: NSObject {
         overlays.values.forEach { $0.heartbeat() }
     }
 
+    /// Three slow, soft pulses on every string, before a meeting.
+    func remind() {
+        overlays.values.forEach { $0.remind() }
+    }
+
     /// A burst of random twinkling on every string.
     func sparkle() {
         overlays.values.forEach { $0.sparkle() }

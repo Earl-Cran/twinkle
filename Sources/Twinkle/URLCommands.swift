@@ -13,6 +13,7 @@ import Foundation
 ///   twinkle://newyear/preview
 ///   twinkle://update
 ///   twinkle://send                    (send a twinkle to the paired Mac)
+///   twinkle://focus/<minutes|stop>    (start or stop a focus timer)
 ///   twinkle://settings
 @MainActor
 enum URLCommands {
@@ -22,6 +23,7 @@ enum URLCommands {
         "twinkle://pattern/chase",
         "twinkle://colours/warmWhite",
         "twinkle://theme/halloween",
+        "twinkle://focus/25",
     ]
 
     static func handle(_ url: URL, settings: AppSettings, openSettings: () -> Void) {
@@ -79,6 +81,11 @@ enum URLCommands {
             NotificationCenter.default.post(name: .twinklePreviewNewYear, object: nil)
         case "send", "twinkle":
             TwinkleLink.shared.send(name: settings.prefs.senderName)
+        case "focus", "timer":
+            switch arg.lowercased() {
+            case "stop", "off", "cancel": FocusTimer.shared.stop()
+            default: FocusTimer.shared.start(minutes: Int(arg) ?? 25)
+            }
         case "update":
             Updater.shared.checkNow()
         case "settings", "preferences":

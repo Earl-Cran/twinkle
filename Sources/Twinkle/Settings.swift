@@ -396,6 +396,21 @@ struct SpecialDay: Codable, Identifiable, Equatable {
     }
 }
 
+/// What the number beside the menu bar icon counts down to.
+enum CountdownTarget: String, CaseIterable, Codable, Identifiable, Sendable {
+    case christmas, specialDays, sooner
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .christmas: return "Christmas"
+        case .specialDays: return "Birthdays and anniversaries"
+        case .sooner: return "Whichever comes first"
+        }
+    }
+}
+
 /// A town picked for weather and sunset times.
 struct Place: Codable, Equatable {
     var name: String
@@ -448,6 +463,12 @@ struct Prefs: Codable, Equatable {
     var halloweenBats = true
     /// Snow settles along the top of the Dock.
     var snowOnDock = true
+    /// What the countdown beside the icon counts to.
+    var countdownTo: CountdownTarget = .christmas
+    /// Pulse the lights a few minutes before anything in the calendar starts. Needs Calendar access,
+    /// so it's off unless switched on.
+    var meetingWarning = false
+    var meetingMinutes = 5
 
     init() {}
 
@@ -459,6 +480,7 @@ struct Prefs: Codable, Equatable {
         case lightsBehindWindows, effectsBehindWindows, pauseInFullScreen, pausedUntil
         case celebrateSpecialDays, partyLights
         case pauseOnCalls, sounds, christmasMorning, halloweenBats, snowOnDock
+        case countdownTo, meetingWarning, meetingMinutes
     }
 
     init(from decoder: Decoder) throws {
@@ -495,6 +517,9 @@ struct Prefs: Codable, Equatable {
         christmasMorning = try c.decodeIfPresent(Bool.self, forKey: .christmasMorning) ?? d.christmasMorning
         halloweenBats = try c.decodeIfPresent(Bool.self, forKey: .halloweenBats) ?? d.halloweenBats
         snowOnDock = try c.decodeIfPresent(Bool.self, forKey: .snowOnDock) ?? d.snowOnDock
+        countdownTo = (try? c.decodeIfPresent(CountdownTarget.self, forKey: .countdownTo)) ?? d.countdownTo
+        meetingWarning = try c.decodeIfPresent(Bool.self, forKey: .meetingWarning) ?? d.meetingWarning
+        meetingMinutes = min(30, max(1, try c.decodeIfPresent(Int.self, forKey: .meetingMinutes) ?? d.meetingMinutes))
     }
 }
 
