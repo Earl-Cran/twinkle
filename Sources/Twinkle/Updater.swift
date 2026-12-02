@@ -1,8 +1,9 @@
 import AppKit
 import Combine
 
-/// Keeps Twinkle up to date from the GitHub releases of the repo named in Info.plist
-/// (`TwinkleUpdateRepo`). When there's a new version it shows what's new and, on "Update Now",
+/// Keeps Twinkle up to date from the public downloads repo named in Info.plist
+/// (`TwinkleUpdateRepo`, Earl-Cran/twinkle-releases): its latest.json for normal versions and its
+/// GitHub pre-releases for test versions. When there's a new version it shows what's new and, on "Update Now",
 /// downloads the new app, swaps it in and relaunches.
 @MainActor
 final class Updater: NSObject, ObservableObject {

@@ -1,13 +1,18 @@
 name: Build and publish
 
-# Builds Twinkle on a GitHub Mac (Apple silicon + Intel) for every change.
+# Builds Twinkle on a GitHub Mac (Apple silicon + Intel) for every change, and publishes it
+# to the public downloads repository, Earl-Cran/twinkle-releases, using the RELEASES_TOKEN
+# secret. This code repository can then stay private.
 #
 #   main branch  → normal versions. When VERSION has a new number, publishes
-#                  downloads/Twinkle-<version>.zip, latest.json and a release.
+#                  downloads/Twinkle-<version>.zip, latest.json and a release there.
 #                  Every copy of Twinkle updates to these.
 #   beta branch  → test versions, numbered <VERSION>.<run>, e.g. 1.2.1.57, published
-#                  as GitHub pre-releases. Only copies with "Get test versions first"
+#                  as pre-releases there. Only copies with "Get test versions first"
 #                  switched on pick these up.
+#
+# LEGACY_PUBLISH also publishes to this repository, the old address, so copies from before
+# the move find the version that moves them. Switch it off once every Mac has updated.
 
 on:
   push:
@@ -19,8 +24,14 @@ on:
       - 'VERSION'
       - 'build.sh'
       - 'WHATSNEW.md'
+      - 'install.sh'
+      - 'distribution/**'
       - '.github/workflows/release.yml'
   workflow_dispatch:
+
+env:
+  RELEASES_REPO: Earl-Cran/twinkle-releases
+  LEGACY_PUBLISH: "true"
 
 permissions:
   contents: write
@@ -43,15 +54,9 @@ jobs:
             VERSION="$BASE.$GITHUB_RUN_NUMBER"
             echo "$VERSION" > VERSION          # stamped into this build only, not committed
             echo "channel=test" >> "$GITHUB_OUTPUT"
-            echo "published=false" >> "$GITHUB_OUTPUT"
           else
             VERSION="$BASE"
             echo "channel=normal" >> "$GITHUB_OUTPUT"
-            if [ -f "downloads/Twinkle-$VERSION.zip" ]; then
-              echo "published=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "published=false" >> "$GITHUB_OUTPUT"
-            fi
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Building Twinkle $VERSION"
@@ -74,51 +79,94 @@ jobs:
           path: build/build.log
           if-no-files-found: ignore
 
+      - name: Check the publishing key
+        env:
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$RELEASES_TOKEN" ]; then
+            echo "::error::The RELEASES_TOKEN secret is missing, so this can't be published to $RELEASES_REPO. Add it in Settings › Secrets and variables › Actions."
+            exit 1
+          fi
+
+      - name: Check out the downloads repository
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.RELEASES_REPO }}
+          token: ${{ secrets.RELEASES_TOKEN }}
+          path: .releases
+
       - name: Publish test version
         if: steps.version.outputs.channel == 'test'
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          LEGACY_TOKEN: ${{ github.token }}
         run: |
           # The notes are the latest change's summary, shown in the update pop-up.
           SUBJECT="$(git log -1 --format=%s | sed -E 's/ *\((test)\)$//')"
           printf -- '- %s\n' "$SUBJECT" > test-notes.md
-          gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
-            --prerelease --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" --repo "$RELEASES_REPO" \
+            --prerelease --target main \
             --title "Twinkle $VERSION (test)" \
             --notes-file test-notes.md
+          if [ "$LEGACY_PUBLISH" = "true" ]; then
+            GH_TOKEN="$LEGACY_TOKEN" gh release create "v$VERSION" "build/Twinkle-$VERSION.zip" \
+              --prerelease --target "$GITHUB_SHA" \
+              --title "Twinkle $VERSION (test)" \
+              --notes-file test-notes.md
+          fi
 
       - name: Publish normal version
-        if: steps.version.outputs.channel == 'normal' && steps.version.outputs.published == 'false'
+        if: steps.version.outputs.channel == 'normal'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          NEW=false
+          if [ ! -f ".releases/downloads/Twinkle-$VERSION.zip" ]; then NEW=true; fi
+          if [ "$NEW" = "true" ]; then
+            python3 distribution/update_page.py .releases "$RELEASES_REPO" --publish "$VERSION" "build/Twinkle-$VERSION.zip"
+          else
+            # Already published: just keep install.sh and the download page up to date.
+            python3 distribution/update_page.py .releases "$RELEASES_REPO"
+          fi
+          cd .releases
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The downloads repository is already up to date."
+          else
+            git commit -m "$([ "$NEW" = "true" ] && echo "Publish Twinkle $VERSION" || echo "Update the download page")"
+            git push origin HEAD:main
+          fi
+          if [ "$NEW" = "true" ]; then
+            gh release create "v$VERSION" "../build/Twinkle-$VERSION.zip" --repo "$RELEASES_REPO" \
+              --target main --title "Twinkle $VERSION" --notes-file ../WHATSNEW.md
+          fi
+
+      - name: Publish normal version at the old address too
+        if: steps.version.outputs.channel == 'normal' && env.LEGACY_PUBLISH == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [ -f "downloads/Twinkle-$VERSION.zip" ]; then
+            echo "Already at the old address."
+            exit 0
+          fi
           mkdir -p downloads
           cp "build/Twinkle-$VERSION.zip" downloads/
-          # latest.json tells every copy of Twinkle about the new version, with the notes from WHATSNEW.md.
+          cp .releases/latest.json latest.json
           python3 - <<'PY'
           import json, os
-          notes = []
-          if os.path.exists("WHATSNEW.md"):
-              for line in open("WHATSNEW.md", encoding="utf-8"):
-                  line = line.strip()
-                  if line.startswith(("- ", "* ")):
-                      notes.append(line[2:].strip())
-          version, repo = os.environ["VERSION"], os.environ["GITHUB_REPOSITORY"]
-          manifest = {
-              "version": version,
-              "url": f"https://raw.githubusercontent.com/{repo}/main/downloads/Twinkle-{version}.zip",
-              "notes": notes,
-          }
-          with open("latest.json", "w", encoding="utf-8") as f:
-              json.dump(manifest, f, indent=2, ensure_ascii=False)
-              f.write("\n")
+          m = json.load(open("latest.json"))
+          m["url"] = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/main/downloads/Twinkle-{m['version']}.zip"
+          json.dump(m, open("latest.json", "w"), indent=2, ensure_ascii=False)
           PY
-          sed -i '' -E "s#\[Twinkle [0-9.]+\]\(https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-[0-9.]+\.zip\)#[Twinkle $VERSION](https://github.com/$GITHUB_REPOSITORY/raw/main/downloads/Twinkle-$VERSION.zip)#" README.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add downloads latest.json README.md
+          git add downloads latest.json
           git commit -m "Publish Twinkle $VERSION"
           git pull --rebase origin main
           git push origin HEAD:main

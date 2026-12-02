@@ -29,7 +29,7 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>TwinkleUpdateRepo</key>
-	<string>Earl-Cran/twinkle</string>
+	<string>Earl-Cran/twinkle-releases</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

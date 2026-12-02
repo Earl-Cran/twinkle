@@ -4,22 +4,13 @@ Festive lights for the Mac menu bar, with snow that settles on your windows, a v
 
 ## Install
 
-The quickest way: open **Terminal** (in Applications › Utilities), paste this line and press Return.
+Twinkle is published at **[github.com/Earl-Cran/twinkle-releases](https://github.com/Earl-Cran/twinkle-releases)**, which has the download and a one-line install command:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/Earl-Cran/twinkle/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Earl-Cran/twinkle-releases/main/install.sh | bash
 ```
 
-It downloads the latest Twinkle, checks it, puts it in your Applications folder and opens it, with no security warning to click through. Running it again reinstalls the latest version. You can read exactly what it does in [`install.sh`](install.sh).
-
-Or install it by hand:
-
-1. Download the latest version, **[Twinkle 1.4.1](https://github.com/Earl-Cran/twinkle/raw/main/downloads/Twinkle-1.4.1.zip)**, and unzip it.
-2. Drag **Twinkle** into your Applications folder and open it.
-3. macOS will block it the first time, because it isn't from the App Store or a registered developer. Go to **System Settings › Privacy & Security** and click **Open Anyway**.
-4. If macOS says the app is damaged instead, run `xattr -cr /Applications/Twinkle.app` in Terminal and open it again.
-
-It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's installed, Twinkle checks this repository a few times a day. When there's a new version it shows what's new, and one click installs it.
+It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's installed, Twinkle checks for new versions a few times a day. When there's one it shows what's new, and one click installs it.
 
 ## Features
 
@@ -53,11 +44,11 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 
 ## How new versions get published
 
-Every change is built on a GitHub Mac by `.github/workflows/release.yml`, for both Apple silicon and Intel.
+Every change is built on a GitHub Mac by `.github/workflows/release.yml`, for both Apple silicon and Intel, and published to the public downloads repository, [Earl-Cran/twinkle-releases](https://github.com/Earl-Cran/twinkle-releases). That lets this code repository stay private. Publishing there uses a key stored in this repository's `RELEASES_TOKEN` secret, which can only change that one repository.
 
-- **Test versions** come from the `beta` branch. Each push becomes a GitHub pre-release numbered `<VERSION>.<build>`, e.g. `1.2.1.57`. Only copies with **Get test versions first** switched on (Settings › Updates, off by default) pick these up. Switching it off goes back to the latest normal version.
-- **Normal versions** come from `main`. When the number in `VERSION` is new, the workflow publishes `downloads/Twinkle-<version>.zip`, updates `latest.json` and creates a release. Every copy offers the update within a few hours, or straight away with **Check Now**.
-- **Release notes** live in `WHATSNEW.md`. Rewrite its bullet points before bumping `VERSION`: they go into `latest.json`, the release and the app, and appear in the update pop-up. Test versions show the latest commit's summary instead.
+- **Test versions** come from the `beta` branch. Each push becomes a pre-release in the downloads repository, numbered `<VERSION>.<build>`, e.g. `1.2.1.57`. Only copies with **Get test versions first** switched on (Settings › Updates, off by default) pick these up. Switching it off goes back to the latest normal version.
+- **Normal versions** come from `main`. When the number in `VERSION` is new, the workflow adds `downloads/Twinkle-<version>.zip` to the downloads repository, updates its `latest.json` and download page, and creates a release. Every copy offers the update within a few hours, or straight away with **Check Now**.
+- **Release notes** live in `WHATSNEW.md`. Rewrite its bullet points before bumping `VERSION`: they go into `latest.json`, the release, the download page and the app, and appear in the update pop-up. The download page itself is `distribution/README.md`, and `install.sh` is copied across with it. Test versions show the latest commit's summary instead.
 
 To try a change: push it to `beta`. To ship it: merge `beta` into `main` and bump `VERSION`. Any other branch is only built (by `check.yml`), never published, which is handy for catching mistakes.
 
