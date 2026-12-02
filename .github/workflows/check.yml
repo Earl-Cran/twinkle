@@ -3,7 +3,7 @@ name: Check
 # Builds any branch other than main and beta, to catch mistakes without publishing anything.
 on:
   push:
-    branches-ignore: [main, beta]
+    branches-ignore: [main, beta, probe]
 
 jobs:
   build:
