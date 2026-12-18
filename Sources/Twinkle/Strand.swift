@@ -45,6 +45,7 @@ final class Strand {
     private var settled = true
     private var appliedSteady = false
     private var sparkleUntil: CFTimeInterval = 0
+    private var sparkleStart: CFTimeInterval = 0
     private var heartbeatStart: CFTimeInterval = 0
     private var heartbeatUntil: CFTimeInterval = 0
     private var pulseStart: CFTimeInterval = 0
@@ -289,10 +290,14 @@ final class Strand {
         return Float(max(0, min(1, Double(step) / 8 - Double(index))))
     }
 
-    /// Whether the pointer is close enough to push the lights.
-    func pointerNear(_ m: CGPoint) -> Bool {
-        guard plan.interactive, !bounds.isNull else { return false }
-        let radius = 46 + geo.length * 2.2
+    /// Whether the pointer is close enough that the lights should be awake to answer it. `margin`
+    /// wakes them a little before it arrives, so they respond on its very first frame. Up in the
+    /// menu bar it never counts: the lights ignore the pointer there.
+    func pointerNear(_ m: CGPoint, margin: CGFloat = 0) -> Bool {
+        guard plan.interactive, !bounds.isNull, let anchor = plan.anchors.first else { return false }
+        let up = plan.sagDirection.normalized * -1
+        if (m - anchor).dot(up) > 0 { return false }
+        let radius = 46 + geo.length * 2.2 + margin
         return bounds.insetBy(dx: -radius, dy: -radius).contains(m)
     }
 
@@ -310,8 +315,12 @@ final class Strand {
         if settled && pointer == nil { return false }
 
         let k: CGFloat = 70        // spring back to rest
-        let damping: CGFloat = 10
+        // A gentle swing back (damping ratio 0.6), or none at all with Reduce Motion.
+        let damping: CGFloat = Motion.reduced ? 2 * k.squareRoot() : 10
         let strength: CGFloat = 4200
+        // Past this, the cable resists more and more instead of stopping dead at the edge.
+        let soft = plan.maxPush * 0.55
+        let edgeRange = max(plan.maxPush - soft, 1)
         var motion: CGFloat = 0
         var pushed = false
 
@@ -320,6 +329,13 @@ final class Strand {
             if w < 0.001 { continue }
             var ax = -k * offset[i].dx - damping * velocity[i].dx
             var ay = -k * offset[i].dy - damping * velocity[i].dy
+            let stretch = offset[i].length
+            if stretch > soft {
+                let excess = stretch - soft
+                let f = 170 * excess * excess / edgeRange / stretch
+                ax -= offset[i].dx * f
+                ay -= offset[i].dy * f
+            }
 
             if let m = pointer {
                 let p = position(i)
@@ -348,7 +364,7 @@ final class Strand {
                 let vUp = velocity[i].dot(up)
                 if vUp > 0 { velocity[i] = velocity[i] - up * vUp }
             }
-            // Keep it inside the overlay.
+            // Keep it inside the overlay (a backstop: the resistance above means it's rarely reached).
             let len = offset[i].length
             if len > plan.maxPush { offset[i] = offset[i] * (plan.maxPush / len) }
 
@@ -366,19 +382,27 @@ final class Strand {
 
     /// A burst of random twinkling, e.g. on the hour.
     func sparkle(for seconds: Double = 4) {
-        sparkleUntil = CACurrentMediaTime() + seconds
+        sparkleStart = CACurrentMediaTime()
+        sparkleUntil = sparkleStart + (Motion.reduced ? max(seconds, 6) : seconds)
     }
 
     /// Three slow, soft pulses: something's about to start.
     func remind(for seconds: Double = 4.5) {
         pulseStart = CACurrentMediaTime()
-        pulseUntil = pulseStart + seconds
+        pulseUntil = pulseStart + (Motion.reduced ? max(seconds, 6) : seconds)
     }
 
     /// "Ba-dum, ba-dum": every bulb pulses together like a heartbeat (when a twinkle arrives).
     func heartbeat(for seconds: Double = 4) {
         heartbeatStart = CACurrentMediaTime()
-        heartbeatUntil = heartbeatStart + seconds
+        heartbeatUntil = heartbeatStart + (Motion.reduced ? max(seconds, 6) : seconds)
+    }
+
+    /// With Reduce Motion: one slow dip and back, starting and ending at full brightness.
+    private static func calmDip(_ wall: CFTimeInterval, from start: CFTimeInterval, to end: CFTimeInterval,
+                                depth: Double) -> Float {
+        let t = max(0, min(1, (wall - start) / max(end - start, 0.1)))
+        return Float(1 - depth * sin(.pi * t))
     }
 
     private func applyBrightness(time: Double) {
@@ -389,7 +413,7 @@ final class Strand {
             let t = wall - pulseStart
             var v = Float(0.25 + 0.75 * (0.5 + 0.5 * cos(2 * .pi * t / 1.5)))
             if Motion.reduced {
-                v = Float(0.55 + 0.45 * cos(2 * .pi * t / (pulseUntil - pulseStart)))
+                v = Self.calmDip(wall, from: pulseStart, to: pulseUntil, depth: 0.5)
             }
             for b in bulbs {
                 let f = focusLevel(b.index, step: focus)
@@ -403,9 +427,8 @@ final class Strand {
             let beat = (wall - heartbeatStart).truncatingRemainder(dividingBy: 1.0)
             var v: Float = (beat < 0.12 || (beat > 0.24 && beat < 0.38)) ? 1 : 0.15
             if Motion.reduced {
-                // A slow, soft swell instead of a quick double flash.
-                let t = (wall - heartbeatStart) / (heartbeatUntil - heartbeatStart)
-                v = Float(0.55 + 0.45 * sin(.pi * t))
+                // A slow, soft dip instead of a quick double flash.
+                v = Self.calmDip(wall, from: heartbeatStart, to: heartbeatUntil, depth: 0.45)
             }
             for b in bulbs {
                 let f = focusLevel(b.index, step: focus)
@@ -420,8 +443,9 @@ final class Strand {
             for b in bulbs {
                 var v: Float = hash01(b.index, frame) > 0.45 ? 1 : 0.12
                 if Motion.reduced {
-                    // A gentle ripple along the string instead of random flashing.
-                    v = Float(0.6 + 0.4 * sin(wall * 2.4 - Double(b.index) * 0.5))
+                    // A slow ripple along the string instead of random flashing, eased in and out.
+                    let envelope = 1 - Double(Self.calmDip(wall, from: sparkleStart, to: sparkleUntil, depth: 1))
+                    v = Float(1 - 0.4 * envelope * (0.5 + 0.5 * sin(wall * 1.0 - Double(b.index) * 0.5)))
                 }
                 let f = focusLevel(b.index, step: focus)
                 b.lit.opacity = v * f

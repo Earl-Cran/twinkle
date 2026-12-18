@@ -106,7 +106,9 @@ final class Celebration: NSObject {
         let now = CACurrentMediaTime()
 
         // Balloons rise from below the screen, swaying, and drift off the top.
-        for i in 0..<16 {
+        // With Reduce Motion: fewer, slower and without the wobble.
+        let calm = Motion.reduced
+        for i in 0..<(calm ? 6 : 16) {
             let b = CALayer()
             b.contents = balloonArt[i % balloonArt.count]
             b.contentsScale = scale
@@ -123,7 +125,7 @@ final class Celebration: NSObject {
             root.addSublayer(b)
             let rise = CAKeyframeAnimation(keyPath: "position")
             rise.path = path
-            rise.duration = Double.random(in: 7...10) / Double(s)
+            rise.duration = Double.random(in: 7...10) / Double(s) * (calm ? 1.6 : 1)
             rise.beginTime = now + Double.random(in: 0...2.5)
             rise.fillMode = .backwards
             rise.timingFunction = CAMediaTimingFunction(name: .easeIn)
@@ -134,7 +136,7 @@ final class Celebration: NSObject {
             tilt.autoreverses = true
             tilt.repeatCount = 8
             b.add(rise, forKey: "rise")
-            b.add(tilt, forKey: "tilt")
+            if !calm { b.add(tilt, forKey: "tilt") }
         }
 
         // Confetti from the top edge for a few seconds.

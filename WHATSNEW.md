@@ -15,3 +15,4 @@ These notes appear in the pop-up when this version is ready to install. Keep eac
 - **Focus timer.** Start one from the menu and the bulbs go out one by one as it runs down, with the minutes left beside the icon. When it's done, the lights sparkle for a break.
 - **Countdown to special days.** The number beside the icon can count down to the next birthday or anniversary as well as Christmas. Choose in Settings › Everyday.
 - **Meeting reminders.** Switch them on in Settings › Everyday and the lights pulse gently a few minutes before anything in your calendar.
+- **Smoother motion.** The lights wake the instant your pointer comes near and ease to a stop at the edge instead of hitting it. Messages settle in without a bounce and leave the way they came. The welcome tour slides between cards. With Reduce Motion on, every effect is gentler.

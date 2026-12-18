@@ -352,8 +352,9 @@ final class HeartBurst: NSObject {
         let scale = screen.backingScaleFactor
         let top = height - screen.menuBarHeight
 
-        // Hearts drift down from the menu bar and fade.
-        for _ in 0..<hearts {
+        // Hearts drift down from the menu bar and fade (fewer, shorter and straighter with Reduce Motion).
+        let calm = Motion.reduced
+        for _ in 0..<(calm ? max(1, hearts / 2) : hearts) {
             let heart = CALayer()
             heart.contents = SnowArt.shared.hearts.randomElement()
             heart.contentsScale = scale
@@ -361,7 +362,9 @@ final class HeartBurst: NSObject {
             heart.bounds = CGRect(x: 0, y: 0, width: d, height: d)
             let startX = CGFloat.random(in: frame.width * 0.15...frame.width * 0.85)
             let start = CGPoint(x: startX, y: top - CGFloat.random(in: 0...20))
-            let end = CGPoint(x: startX + CGFloat.random(in: -60...60), y: top - CGFloat.random(in: 120...250))
+            let end = calm
+                ? CGPoint(x: startX, y: top - CGFloat.random(in: 40...70))
+                : CGPoint(x: startX + CGFloat.random(in: -60...60), y: top - CGFloat.random(in: 120...250))
             heart.position = end
             heart.opacity = 0
             root.addSublayer(heart)
@@ -373,8 +376,8 @@ final class HeartBurst: NSObject {
             fade.values = [0, 1, 1, 0]
             fade.keyTimes = [0, 0.15, 0.7, 1]
             let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = CGFloat.random(in: -0.4...0.4)
-            spin.toValue = CGFloat.random(in: -0.6...0.6)
+            spin.fromValue = calm ? 0 : CGFloat.random(in: -0.4...0.4)
+            spin.toValue = calm ? 0 : CGFloat.random(in: -0.6...0.6)
             let group = CAAnimationGroup()
             group.animations = [move, fade, spin]
             group.duration = Double.random(in: 2.6...3.8)
@@ -400,8 +403,8 @@ final class HeartBurst: NSObject {
             showReplyButton(centreX: frame.midX, below: pillBottom - 10, preview: reply == .preview, hidden: hidden)
         }
         extensions = 0
-        closeTimer = Timer.scheduledTimer(timeInterval: showFor + 0.8, target: self, selector: #selector(closeNow),
-                                          userInfo: nil, repeats: false)
+        closeTimer = Timer.scheduledTimer(timeInterval: showFor - MessagePill.fadeOutTime, target: self,
+                                          selector: #selector(closeNow), userInfo: nil, repeats: false)
     }
 
     /// A small clickable "Twinkle back ♥" button under the message. It doesn't take focus from your app.
@@ -413,14 +416,15 @@ final class HeartBurst: NSObject {
             if !preview {
                 TwinkleLink.shared.send(name: AppSettings.shared.prefs.senderName, back: true)
             }
-            self?.close()
+            self?.fadeOut(over: 0.2)
         }
         panel.contentView = FirstClickHostingView(rootView: button)
         panel.sharingType = hidden ? .none : .readOnly
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.35
+            ctx.duration = Motion.reduced ? 0.2 : 0.3
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             panel.animator().alphaValue = 1
         }
         replyPanel = panel
@@ -434,7 +438,25 @@ final class HeartBurst: NSObject {
                                               userInfo: nil, repeats: false)
             return
         }
-        close()
+        fadeOut(over: MessagePill.fadeOutTime)
+    }
+
+    /// Fades the hearts, message and button out together, then closes them.
+    private func fadeOut(over seconds: Double) {
+        closeTimer?.invalidate()
+        closeTimer = nil
+        let leaving: [NSWindow] = [window as NSWindow?, replyPanel as NSWindow?].compactMap { $0 }
+        window = nil
+        replyPanel = nil
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = seconds
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            leaving.forEach { $0.animator().alphaValue = 0 }
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                leaving.forEach { $0.orderOut(nil); $0.close() }
+            }
+        })
     }
 
     private func close() {
@@ -509,19 +531,35 @@ enum MessagePill {
         return pill
     }
 
-    /// Pops the pill in, holds it and fades it out over `showFor` seconds.
+    /// How long the pill takes to fade out at the end.
+    static var fadeOutTime: Double { Motion.reduced ? 0.2 : 0.35 }
+
+    /// Grows the pill in, holds it, then shrinks it back out the way it came, over `showFor` seconds.
+    /// The grow is a settled spring (no overshoot). With Reduce Motion it only fades.
     static func animate(_ pill: CALayer, showFor: Double) {
+        let fadeIn = Motion.reduced ? 0.2 : 0.3
+        let fadeOut = fadeOutTime
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         fade.values = [0, 1, 1, 0]
-        fade.keyTimes = [0, NSNumber(value: 0.4 / showFor), NSNumber(value: 1 - 0.8 / showFor), 1]
+        fade.keyTimes = [0, NSNumber(value: fadeIn / showFor), NSNumber(value: 1 - fadeOut / showFor), 1]
         fade.duration = showFor
-        let pop = CABasicAnimation(keyPath: "transform.scale")
-        pop.fromValue = 0.8
-        pop.toValue = 1
-        pop.duration = 0.4
-        pop.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.4, 0.5, 1)
         pill.add(fade, forKey: "fade")
-        pill.add(pop, forKey: "pop")
+        guard !Motion.reduced else { return }
+
+        let grow = CASpringAnimation(perceptualDuration: 0.4, bounce: 0)
+        grow.keyPath = "transform.scale"
+        grow.fromValue = 0.9
+        grow.toValue = 1
+        grow.duration = grow.settlingDuration
+        pill.add(grow, forKey: "grow")
+
+        let shrink = CABasicAnimation(keyPath: "transform.scale")
+        shrink.fromValue = 1
+        shrink.toValue = 0.94
+        shrink.beginTime = CACurrentMediaTime() + showFor - fadeOut
+        shrink.duration = fadeOut
+        shrink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+        pill.add(shrink, forKey: "shrink")
     }
 }
 
@@ -578,7 +616,8 @@ private struct RosyButtonStyle: ButtonStyle {
             )
             .overlay(Capsule().strokeBorder(Color.white.opacity(configuration.isPressed ? 0.6 : 0.35), lineWidth: 1))
             .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }

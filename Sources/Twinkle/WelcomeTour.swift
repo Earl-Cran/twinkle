@@ -81,38 +81,36 @@ struct WelcomeView: View {
                     text: "Settings has everything else: snow that settles on windows and the Dock, real weather, a schedule, sounds, and Shortcuts actions."),
     ]
 
+    private let cardWidth: CGFloat = 384
+
+    /// Next and Back slide the cards on a settled spring, so a quick Next, Next, Back just turns
+    /// around mid-flight. With Reduce Motion they cross-fade instead.
+    private var change: Animation {
+        Motion.reduced ? .easeInOut(duration: 0.2) : .spring(duration: 0.4, bounce: 0)
+    }
+
+    private func go(to page: Int) {
+        withAnimation(change) { model.page = max(0, min(cards.count - 1, page)) }
+    }
+
     var body: some View {
-        let card = cards[min(model.page, cards.count - 1)]
         let last = model.page >= cards.count - 1
         VStack(spacing: 22) {
-            Image(systemName: card.symbol)
-                .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 76, height: 76)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(card.tint.gradient))
-                .padding(.top, 8)
-
-            VStack(spacing: 10) {
-                Text(card.title)
-                    .font(.title2.weight(.semibold))
-                Text(card.text)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(minHeight: 130, alignment: .top)
+            pages
 
             HStack(spacing: 7) {
                 ForEach(0..<cards.count, id: \.self) { i in
-                    Circle()
+                    Capsule()
                         .fill(i == model.page ? berry : Color.secondary.opacity(0.3))
-                        .frame(width: 7, height: 7)
+                        .frame(width: i == model.page ? 18 : 7, height: 7)
                 }
             }
+            .accessibilityElement()
+            .accessibilityLabel("Card \(model.page + 1) of \(cards.count)")
 
             HStack {
                 if model.page > 0 {
-                    Button("Back") { model.page -= 1 }
+                    Button("Back") { go(to: model.page - 1) }
                         .glassButton()
                 } else {
                     Button("Skip") { model.onClose?() }
@@ -127,7 +125,7 @@ struct WelcomeView: View {
                         .tint(berry)
                         .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Next") { model.page += 1 }
+                    Button("Next") { go(to: model.page + 1) }
                         .glassButton(prominent: true)
                         .tint(berry)
                         .keyboardShortcut(.defaultAction)
@@ -136,5 +134,54 @@ struct WelcomeView: View {
         }
         .padding(28)
         .frame(width: 440)
+    }
+
+    /// All the cards at once, so the window keeps one size (the tallest card's) throughout.
+    @ViewBuilder
+    private var pages: some View {
+        if Motion.reduced {
+            ZStack(alignment: .top) {
+                ForEach(cards.indices, id: \.self) { i in
+                    cardView(cards[i])
+                        .opacity(i == model.page ? 1 : 0)
+                        .accessibilityHidden(i != model.page)
+                }
+            }
+            .frame(width: cardWidth)
+        } else {
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(cards.indices, id: \.self) { i in
+                    cardView(cards[i])
+                        .frame(width: cardWidth)
+                        .opacity(i == model.page ? 1 : 0)
+                        .accessibilityHidden(i != model.page)
+                }
+            }
+            .offset(x: -CGFloat(model.page) * cardWidth)
+            .frame(width: cardWidth, alignment: .leading)
+            .clipped()
+        }
+    }
+
+    private func cardView(_ card: WelcomeCard) -> some View {
+        VStack(spacing: 22) {
+            Image(systemName: card.symbol)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 76, height: 76)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(card.tint.gradient))
+                .padding(.top, 8)
+
+            VStack(spacing: 10) {
+                Text(card.title)
+                    .font(.title2.weight(.semibold))
+                    .tracking(-0.3)
+                Text(card.text)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

@@ -183,6 +183,14 @@ final class SnowmanBuilder {
 
     private func pop(_ l: CALayer) {
         l.isHidden = false
+        if Motion.reduced {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = 0.2
+            l.add(fade, forKey: "pop")
+            return
+        }
         let a = CAKeyframeAnimation(keyPath: "transform.scale")
         a.values = [0.2, 1.12, 1.0]
         a.keyTimes = [0, 0.7, 1]

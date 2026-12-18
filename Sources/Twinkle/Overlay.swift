@@ -109,6 +109,7 @@ final class LightsOverlay {
     private var resting = false
     private var idleSince: CFTimeInterval?
     private var restTimer: Timer?
+    private var lastPointer = CGPoint(x: -1, y: -1)
 
     init(level: NSWindow.Level) {
         window = OverlayWindow(level: level)
@@ -181,10 +182,16 @@ final class LightsOverlay {
         guard !resting else { return }
         resting = true
         view.setPaused(true)
+        lastPointer = pointer()
         restTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, let strand = self.strand else { return }
-                if strand.pointerNear(self.pointer()) || !strand.isIdle { self.wake() }
+                // Wake while the pointer is still on its way (60 pt early), so the lights answer
+                // on its first frame; a pointer sitting still can't push anything new.
+                let p = self.pointer()
+                let moved = p != self.lastPointer
+                self.lastPointer = p
+                if (moved && strand.pointerNear(p, margin: 60)) || !strand.isIdle { self.wake() }
             }
         }
         restTimer?.tolerance = 0.03

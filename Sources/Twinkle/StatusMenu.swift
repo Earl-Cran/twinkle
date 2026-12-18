@@ -36,10 +36,17 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
     /// A colourful icon whose three bulbs twinkle along with the lights.
     func updateIcon(lightsOn: Bool, colourful: Bool, colours: [String], pattern: LightPattern, speed: Double) {
-        let state = IconState(animated: lightsOn && colourful, colours: colours, pattern: pattern, speed: speed)
+        // With Reduce Motion (or steady lights) the colourful icon holds still instead of twinkling.
+        let still = Motion.reduced || pattern == .steady
+        let state = IconState(animated: lightsOn && colourful, colours: colours,
+                              pattern: still ? .steady : pattern, speed: speed)
         guard state != iconState else { return }
         iconState = state
-        if state.animated {
+        if state.animated && still {
+            iconTimer?.invalidate()
+            iconTimer = nil
+            redrawIcon()
+        } else if state.animated {
             if iconTimer == nil {
                 iconTimer = Timer.scheduledTimer(timeInterval: 0.25, target: self, selector: #selector(redrawIcon),
                                                  userInfo: nil, repeats: true)
