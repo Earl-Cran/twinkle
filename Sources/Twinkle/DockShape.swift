@@ -17,6 +17,9 @@ enum DockShape {
         return frame
     }
 
+    /// Forget the cached frame, so the next look measures again (an app has just opened or quit).
+    static func forget() { cached = nil }
+
     private static func pref(_ key: String) -> Any? {
         CFPreferencesCopyAppValue(key as CFString, "com.apple.dock" as CFString)
     }

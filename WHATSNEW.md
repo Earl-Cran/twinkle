@@ -20,5 +20,5 @@ These notes appear in the pop-up when this version is ready to install. Keep eac
 - **Notes, parties and goodnights.** Under Send Something Else: a note with the hearts, balloons and confetti for good news, or a moon and stars that puts the other Mac's lights to sleep for the night. These are sealed so only your two Macs can read them.
 - **Santa's sleigh.** After dark on Christmas Eve, a sleigh and reindeer cross the top of the screen every so often.
 - **Frost and rain.** With your town set, frost creeps in from the corners of the screen when it's freezing outside (rub it away with the pointer). Raindrops on the glass when it's raining are there too, if you switch them on in Settings › Effects.
-- **Lights along the Dock.** Switch them on in Settings › Lights. No permission needed.
+- **Lights along the Dock.** Switch them on in Settings › Lights. No permission needed, and they follow the Dock as apps open and quit.
 - **New bulbs:** four-leaf clovers, Easter eggs, ghosts and cocktails.

@@ -85,6 +85,8 @@ private final class FrostPane {
     private let window: OverlayWindow
     private var corners: [Corner] = []
     private var timer: Timer?
+    /// Runs at screen rate while the pointer is in a corner, so rubbing feels immediate.
+    private var rubTimer: Timer?
     private var regrowTicks = 0
     private var lastPointer = CGPoint(x: -1, y: -1)
 
@@ -127,7 +129,8 @@ private final class FrostPane {
             }
         }
 
-        func melt(at p: CGPoint, radius: CGFloat) {
+        /// Rubs a soft hole in the frost. `commit()` shows the result.
+        func dab(at p: CGPoint, radius: CGFloat) {
             let s = Self.maskScale
             let c = CGPoint(x: p.x * s, y: p.y * s)
             let colours = [CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9), CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0)] as CFArray
@@ -137,6 +140,9 @@ private final class FrostPane {
             context.drawRadialGradient(g, startCenter: c, startRadius: 0, endCenter: c, endRadius: radius * s, options: [])
             context.restoreGState()
             melted = true
+        }
+
+        func commit() {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             mask.contents = context.makeImage()
@@ -192,10 +198,11 @@ private final class FrostPane {
             case .topLeft: layer.setAffineTransform(CGAffineTransform(scaleX: 1, y: -1))
             case .topRight: layer.setAffineTransform(CGAffineTransform(scaleX: -1, y: -1))
             }
-            layer.opacity = 0.92
+            let strength: Float = Motion.clearer ? 0.55 : 0.92
+            layer.opacity = strength
             let grow = CABasicAnimation(keyPath: "opacity")
             grow.fromValue = 0
-            grow.toValue = 0.92
+            grow.toValue = strength
             grow.duration = seconds
             grow.timingFunction = CAMediaTimingFunction(name: .easeOut)
             layer.add(grow, forKey: "grow")
@@ -210,14 +217,25 @@ private final class FrostPane {
         timer?.tolerance = 0.03
     }
 
-    private func tick() {
+    private func pointer() -> CGPoint {
         let m = NSEvent.mouseLocation
-        let p = CGPoint(x: m.x - window.frame.minX, y: m.y - window.frame.minY)
-        if p != lastPointer {
-            lastPointer = p
-            for corner in corners {
-                if let local = corner.local(p) { corner.melt(at: local, radius: 26) }
+        return CGPoint(x: m.x - window.frame.minX, y: m.y - window.frame.minY)
+    }
+
+    /// Ten times a second: is the pointer near a corner? If so, rub at screen rate; and let the
+    /// frost grow back a little each second.
+    private func tick() {
+        let p = pointer()
+        let near = corners.contains { $0.rect.insetBy(dx: -40, dy: -40).contains(p) }
+        if near, rubTimer == nil {
+            rubTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rub() }
             }
+            rubTimer?.tolerance = 0.004
+        } else if !near {
+            rubTimer?.invalidate()
+            rubTimer = nil
+            lastPointer = p
         }
         regrowTicks += 1
         if regrowTicks >= 10 {
@@ -226,11 +244,34 @@ private final class FrostPane {
         }
     }
 
+    /// Melts along the pointer's path since the last frame, not just where it is now.
+    private func rub() {
+        let p = pointer()
+        guard p != lastPointer else { return }
+        let from = lastPointer.x < 0 ? p : lastPointer
+        lastPointer = p
+        let steps = max(1, Int(hypot(p.x - from.x, p.y - from.y) / 8))
+        for corner in corners {
+            var touched = false
+            for k in 1...steps {
+                let f = CGFloat(k) / CGFloat(steps)
+                let q = CGPoint(x: from.x + (p.x - from.x) * f, y: from.y + (p.y - from.y) * f)
+                if let local = corner.local(q) {
+                    corner.dab(at: local, radius: 26)
+                    touched = true
+                }
+            }
+            if touched { corner.commit() }
+        }
+    }
+
     func hideFromCapture(_ hidden: Bool) { window.hideFromCapture(hidden) }
 
     func close(fade: Bool) {
         timer?.invalidate()
         timer = nil
+        rubTimer?.invalidate()
+        rubTimer = nil
         let w = window
         guard fade else {
             w.orderOut(nil)
@@ -427,7 +468,8 @@ private final class RainPane {
         root.addSublayer(layer)
         let life = Double.random(in: 14...34)
         let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [0, 1, 1, 0]
+        let strength = Motion.clearer ? 0.55 : 1
+        fade.values = [0, strength, strength, 0]
         fade.keyTimes = [0, NSNumber(value: 0.6 / life), NSNumber(value: 1 - 3 / life), 1]
         fade.duration = life
         fade.beginTime = CACurrentMediaTime() + delay
@@ -460,6 +502,7 @@ private final class RainPane {
         layer.contentsScale = 2
         layer.bounds = CGRect(x: 0, y: 0, width: d, height: d * 1.25)
         layer.position = points.last!
+        layer.opacity = Motion.clearer ? 0.55 : 1
         root.addSublayer(layer)
         let run = CAKeyframeAnimation(keyPath: "position")
         run.path = path

@@ -134,25 +134,26 @@ final class GiftBox: NSObject, ObservableObject {
         guard let p = panel else { return }
         panel = nil
         shownID = nil
-        model?.stop()
-        model = nil
-        guard animated else {
+        let model = self.model
+        self.model?.stop()
+        self.model = nil
+        guard animated, let leaving = model else {
             p.orderOut(nil)
             p.close()
             return
         }
-        NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.25
-            p.animator().alphaValue = 0
-        }, completionHandler: {
+        // Back into the corner it came from, then gone.
+        leaving.hide()
+        Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
             MainActor.assumeIsolated {
                 p.orderOut(nil)
                 p.close()
             }
-        })
+        }
     }
 
     private func unwrap(_ present: Parcel, preview: Bool) {
+        Sounds.play(.pop)   // on the click, with the lid
         let model = self.model
         let p = panel
         panel = nil
@@ -222,6 +223,11 @@ final class PresentModel: ObservableObject {
         }
     }
 
+    /// Shrinks back into the corner (the way it came).
+    func hide() {
+        withAnimation(Motion.reduced ? .easeIn(duration: 0.2) : .spring(duration: 0.35, bounce: 0)) { shown = false }
+    }
+
     func unwrap() {
         wiggleTimer?.invalidate()
         withAnimation(Motion.reduced ? .easeOut(duration: 0.2) : .spring(duration: 0.45, bounce: 0)) {
@@ -258,12 +264,12 @@ struct PresentView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
-            .background(Capsule().fill(Color.black.opacity(0.55)))
+            .background(Capsule().fill(Color.black.opacity(Motion.clearer ? 0.85 : 0.55)))
             .opacity(model.opening ? 0 : 1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, 6)
-        .scaleEffect(model.shown ? 1 : 0.6, anchor: .bottom)
+        .scaleEffect(model.shown || Motion.reduced ? 1 : 0.6, anchor: .bottom)
         .opacity(model.shown ? 1 : 0)
         .onHover { inside in
             withAnimation(.easeOut(duration: 0.15)) { model.hovering = inside }

@@ -263,8 +263,16 @@ extension NSScreen {
 @MainActor
 enum Motion {
     private(set) static var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    /// Reduce Transparency or Increase Contrast: keep see-through effects over windows light.
+    private(set) static var clearer = Motion.wantsClearer()
 
     static func refresh() {
         reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        clearer = wantsClearer()
+    }
+
+    private static func wantsClearer() -> Bool {
+        let ws = NSWorkspace.shared
+        return ws.accessibilityDisplayShouldReduceTransparency || ws.accessibilityDisplayShouldIncreaseContrast
     }
 }

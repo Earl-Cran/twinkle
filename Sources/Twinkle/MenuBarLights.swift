@@ -40,6 +40,12 @@ final class MenuBarLights: NSObject {
     init(settings: AppSettings) {
         self.settings = settings
         super.init()
+        // The Dock grows or shrinks as apps open and quit: look again straight after.
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(self, selector: #selector(dockMayHaveChanged),
+                       name: NSWorkspace.didLaunchApplicationNotification, object: nil)
+        ws.addObserver(self, selector: #selector(dockMayHaveChanged),
+                       name: NSWorkspace.didTerminateApplicationNotification, object: nil)
     }
 
     func refresh(config: LightsConfig, powerSaving: Bool, hidden: Bool, sparkleOnHour: Bool,
@@ -140,8 +146,29 @@ final class MenuBarLights: NSObject {
     /// Hangs (or takes down) the string along the Dock. The Dock's size comes from the same estimate
     /// the snow uses, so no Accessibility permission is needed. Not shown with the Dock on a side,
     /// hiding itself, or with the lights behind windows (the Dock would cover them).
-    private func rebuildDock(_ config: LightsConfig) {
+    private func rebuildDock(_ config: LightsConfig, animated: Bool = false) {
         let wanted = config.enabled && config.dock && !config.behindWindows
+        // Following the Dock: dip out, move, come back, rather than jump.
+        if animated, let existing = dockOverlay {
+            let w = existing.window
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.12
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                w.animator().alphaValue = 0
+            }, completionHandler: {
+                MainActor.assumeIsolated { [weak self] in
+                    self?.rebuildDock(config)
+                    guard let now = self?.dockOverlay?.window else { return }
+                    now.alphaValue = 0
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.25
+                        ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        now.animator().alphaValue = 1
+                    }
+                }
+            })
+            return
+        }
         guard wanted, let dock = DockShape.current() else {
             dockOverlay?.close()
             dockOverlay = nil
@@ -212,7 +239,19 @@ final class MenuBarLights: NSObject {
         case let (a?, b?): moved = abs(a.width - b.width) > 2 || abs(a.minX - b.minX) > 2 || abs(a.maxY - b.maxY) > 2
         default: moved = true
         }
-        if moved { rebuildDock(config) }
+        if moved { rebuildDock(config, animated: true) }
+    }
+
+    @objc private func dockMayHaveChanged() {
+        guard dockTimer != nil else { return }
+        for delay in [0.35, 1.0] {   // the Dock animates for a moment
+            Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    DockShape.forget()
+                    self?.checkDock()
+                }
+            }
+        }
     }
 
     // MARK: Sparkle on the hour

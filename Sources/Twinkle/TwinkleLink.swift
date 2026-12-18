@@ -251,6 +251,9 @@ final class TwinkleLink: NSObject, ObservableObject {
     func send(_ kind: Parcel.Kind, text: String?) {
         let parcel = Parcel(kind: kind, device: deviceID, name: Self.clean(AppSettings.shared.prefs.senderName),
                             text: Self.tidy(text))
+        // Say so at once; the network takes a moment, and almost always says yes.
+        Self.confirm(kind.sentStatus, detail: nil, kind: kind)
+        noteSent(parcel)
         sendParcel(parcel) { [weak self] ok in
             guard let self else { return }
             guard ok else {
@@ -259,8 +262,6 @@ final class TwinkleLink: NSObject, ObservableObject {
                 return
             }
             self.status = kind.sentStatus
-            self.noteSent(parcel)
-            Self.confirm(kind.sentStatus, detail: nil, kind: kind)
         }
     }
 
@@ -290,12 +291,14 @@ final class TwinkleLink: NSObject, ObservableObject {
         outgoing.append(OutgoingPresent(parcel: parcel, lastSent: Date()))
         saveOutgoing()
         noteSent(parcel)
+        Self.confirm("Present sent 🎁", detail: "It \(GiftBox.whenText(opens))", kind: .present)
         sendParcel(parcel) { [weak self] ok in
             self?.status = ok ? "Present sent 🎁 Waiting for the other Mac to say it's arrived…"
                               : "Couldn't send the present yet. Twinkle will keep trying."
-            Self.confirm(ok ? "Present sent 🎁" : "Your present will go when you're online",
-                         detail: ok ? "It \(GiftBox.whenText(opens))" : "Twinkle keeps trying until it's arrived",
-                         kind: .present)
+            if !ok {
+                Self.confirm("Your present will go when you're online",
+                             detail: "Twinkle keeps trying until it's arrived", kind: .present)
+            }
         }
     }
 
@@ -781,6 +784,15 @@ final class HeartBurst: NSObject {
             rise.toValue = moon.position.y
             rise.duration = rise.settlingDuration
             moon.add(rise, forKey: "rise")
+            let sink = CABasicAnimation(keyPath: "position.y")
+            sink.fromValue = moon.position.y
+            sink.toValue = moon.position.y - 16
+            sink.beginTime = now + showFor * 0.9
+            sink.duration = showFor * 0.1
+            sink.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            sink.fillMode = .forwards
+            sink.isRemovedOnCompletion = false
+            moon.add(sink, forKey: "sink")
         }
 
         for _ in 0..<(calm ? 14 : 28) {
