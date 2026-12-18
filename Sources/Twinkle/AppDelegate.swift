@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarLights: MenuBarLights!
     private var newYear: NewYearShow!
     private var heartBurst: HeartBurst!
+    private let sleigh = SleighFlights()
     private var celebration: Celebration!
     private var specialDayWatcher: SpecialDayWatcher!
     private var bats: BatFlights!
@@ -59,6 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(twinkleArrived(_:)), name: .twinkleReceived, object: nil)
         center.addObserver(self, selector: #selector(twinkleSeen(_:)), name: .twinkleSeen, object: nil)
         center.addObserver(self, selector: #selector(celebrate(_:)), name: .twinkleCelebrate, object: nil)
+        center.addObserver(self, selector: #selector(parcelArrived(_:)), name: .twinkleParcel, object: nil)
+        center.addObserver(self, selector: #selector(presentUnwrapped(_:)), name: .twinkleUnwrapped, object: nil)
+        center.addObserver(self, selector: #selector(previewSleigh), name: .twinklePreviewSleigh, object: nil)
         center.addObserver(self, selector: #selector(christmasMorning), name: .twinkleChristmasMorning, object: nil)
         center.addObserver(self, selector: #selector(previewBats), name: .twinklePreviewBats, object: nil)
         center.addObserver(self, selector: #selector(openSettings), name: .twinkleOpenSettings, object: nil)
@@ -169,8 +173,82 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func twinkleSeen(_ note: Notification) {
         let name = note.object as? String ?? ""
         let seen = note.userInfo?["seen"] as? Date ?? Date()
-        heartBurst.showSeen(by: name, at: seen, hidden: settings.prefs.hideFromCapture)
+        let message = note.userInfo?["message"] as? String
+        heartBurst.showSeen(by: name, at: seen, message: message, hidden: settings.prefs.hideFromCapture)
         Sounds.play(.seen)
+    }
+
+    @objc private func previewSleigh() {
+        sleigh.flyNow()
+    }
+
+    /// A note, a party or a goodnight from the paired Mac (or a preview of one).
+    @objc private func parcelArrived(_ note: Notification) {
+        guard let parcel = note.userInfo?["parcel"] as? Parcel else { return }
+        let preview = note.userInfo?["preview"] as? Bool ?? false
+        let hidden = settings.prefs.hideFromCapture
+        let who = parcel.name.trimmingCharacters(in: .whitespaces)
+        switch parcel.kind {
+        case .note:
+            menuBarLights.heartbeat()
+            heartBurst.showNote(from: parcel.name, text: parcel.text ?? "♥", sent: parcel.sent,
+                                preview: preview, hidden: hidden)
+            Sounds.play(.chime)
+        case .party:
+            menuBarLights.sparkle()
+            let from = who.isEmpty ? "A party for you" : "A party from \(who)"
+            if let text = parcel.text, !text.isEmpty {
+                celebration.show(text, detail: from + " 🎉", hidden: hidden)
+            } else {
+                celebration.show(from + "! 🎉", hidden: hidden)
+            }
+            Sounds.play(.party)
+        case .goodnight:
+            let sleeps = settings.prefs.goodnightSleeps && !preview
+            heartBurst.showGoodnight(from: parcel.name, text: parcel.text, sleeps: sleeps,
+                                     preview: preview, hidden: hidden)
+            Sounds.play(.seen)
+            if sleeps {
+                Timer.scheduledTimer(withTimeInterval: 8.5, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.sleepForTheNight() }
+                }
+            }
+        default:
+            break
+        }
+    }
+
+    /// Fades the lights and effects out gently, then pauses until 7am.
+    private func sleepForTheNight() {
+        let fading = NSApp.windows.compactMap { $0 as? OverlayWindow }
+            .filter { $0.isVisible && $0.identifier != HeartBurst.windowID }
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = Motion.reduced ? 1.5 : 5
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            fading.forEach { $0.animator().alphaValue = 0 }
+        }, completionHandler: {
+            MainActor.assumeIsolated {
+                AppSettings.shared.pauseUntilTomorrow()
+                // Anything that wasn't put away by the pause comes back as it was.
+                Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { _ in
+                    MainActor.assumeIsolated { fading.forEach { $0.alphaValue = 1 } }
+                }
+            }
+        })
+    }
+
+    /// A present was unwrapped: the box gives way to balloons, confetti and the note.
+    @objc private func presentUnwrapped(_ note: Notification) {
+        guard let parcel = note.userInfo?["parcel"] as? Parcel else { return }
+        let who = parcel.name.trimmingCharacters(in: .whitespaces)
+        let from = who.isEmpty ? "A present for you 🎁" : "A present from \(who) 🎁"
+        menuBarLights.sparkle()
+        if let text = parcel.text, !text.isEmpty {
+            celebration.show(text, detail: from, hidden: settings.prefs.hideFromCapture)
+        } else {
+            celebration.show(from, hidden: settings.prefs.hideFromCapture)
+        }
+        Sounds.play(.party)
     }
 
     @objc private func screensChanged() {
@@ -235,6 +313,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               && conditions.scheduleActive && !conditions.paused,
                      suspended: conditions.steppingAside, hidden: prefs.hideFromCapture,
                      behindWindows: prefs.effectsBehindWindows)
+
+        // Christmas Eve: Santa's sleigh now and then, after dark.
+        let today = Calendar.current.dateComponents([.month, .day], from: Date())
+        let christmasEve = today.month == 12 && today.day == 24
+        sleigh.refresh(enabled: prefs.santaSleigh && christmasEve && conditions.isDark && !conditions.paused,
+                       suspended: conditions.steppingAside, hidden: prefs.hideFromCapture,
+                       behindWindows: prefs.effectsBehindWindows)
+        GiftBox.shared.refresh(suspended: conditions.steppingAside, paused: conditions.paused,
+                               hidden: prefs.hideFromCapture)
 
         MeetingWatcher.shared.configure(enabled: prefs.meetingWarning, minutes: prefs.meetingMinutes)
         updateBadge()

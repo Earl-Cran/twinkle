@@ -500,6 +500,39 @@ private struct GeneralTab: View {
                     Text("Create a code on one Mac and type it into Twinkle on the other. Then “Send a Twinkle” in the menu makes the other Mac's lights pulse like a heartbeat, with a shower of hearts and your name. If the other Mac is off, asleep or locked, the twinkle waits for up to 12 hours and appears as soon as someone's there to see it. You'll get a little note when it's been seen, and they can send one straight back. It goes through ntfy.sh, a free messaging service: only your name and a random code are sent.")
                         .foregroundStyle(.secondary)
                 }
+
+                Section {
+                    if settings.prefs.twinkleCode != nil {
+                        HStack {
+                            Button("Note…") { Compose.note() }
+                                .glassButton()
+                            Button("Party…") { Compose.party() }
+                                .glassButton()
+                            Button("Goodnight 🌙") { link.send(.goodnight, text: nil) }
+                                .glassButton()
+                            Button("Present…") { Compose.present() }
+                                .glassButton()
+                        }
+                    }
+                    Toggle("A goodnight puts my lights to sleep until morning", isOn: $settings.prefs.goodnightSleeps)
+                    HStack {
+                        Text("Preview")
+                        Spacer()
+                        Button("Note") { preview(.note, text: "Dinner at 7? I'll bring dessert ♥") }
+                            .glassButton()
+                        Button("Party") { preview(.party, text: "We got the house! 🎉") }
+                            .glassButton()
+                        Button("Goodnight") { preview(.goodnight, text: nil) }
+                            .glassButton()
+                        Button("Present") { GiftBox.shared.preview(from: settings.prefs.senderName) }
+                            .glassButton()
+                    }
+                } header: {
+                    Text("Notes, parties, goodnights and presents")
+                } footer: {
+                    Text("Also in Twinkle's menu, under Send Something Else. A goodnight shows a moon and stars, then gently puts the other Mac's lights to sleep until 7am. A present waits, wrapped, on the other Mac until the day you choose (Christmas Day, unless you pick another), then sits in the corner of the screen until it's opened; you'll hear when it's arrived and when it's opened. These are sealed so only your two Macs can read them: ntfy.sh just passes on a jumble. Both Macs need this version of Twinkle.")
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if part == .general {
@@ -615,6 +648,12 @@ extension GeneralTab {
             link.codeEntry = ""
         }
     }
+
+    /// Shows a note, party or goodnight on this Mac only, as if it had just arrived.
+    fileprivate func preview(_ kind: Parcel.Kind, text: String?) {
+        let parcel = Parcel(kind: kind, device: "preview", name: settings.prefs.senderName, text: text)
+        NotificationCenter.default.post(name: .twinkleParcel, object: nil, userInfo: ["parcel": parcel, "preview": true])
+    }
 }
 
 // MARK: - Everyday
@@ -727,6 +766,12 @@ private struct SpecialDaysTab: View {
                         .glassButton()
                 }
                 HStack {
+                    Toggle("Santa's sleigh on Christmas Eve", isOn: $settings.prefs.santaSleigh)
+                    Spacer()
+                    Button("Preview") { NotificationCenter.default.post(name: .twinklePreviewSleigh, object: nil) }
+                        .glassButton()
+                }
+                HStack {
                     Toggle("Bats on Halloween nights", isOn: $settings.prefs.halloweenBats)
                     Spacer()
                     Button("Preview") { NotificationCenter.default.post(name: .twinklePreviewBats, object: nil) }
@@ -735,7 +780,7 @@ private struct SpecialDaysTab: View {
             } header: {
                 Text("Seasonal moments")
             } footer: {
-                Text("On Christmas Day, with the Christmas theme, snow and gold stars greet you the first time you use this Mac from 7am. With the Halloween theme, bats flit across the screen now and then after dark, and pumpkin lights flicker like candles.")
+                Text("On Christmas Day, with the Christmas theme, snow and gold stars greet you the first time you use this Mac from 7am. After dark on Christmas Eve, Santa's sleigh crosses the top of the screen every so often. With the Halloween theme, bats flit across the screen now and then after dark, and pumpkin lights flicker like candles.")
                     .foregroundStyle(.secondary)
             }
 

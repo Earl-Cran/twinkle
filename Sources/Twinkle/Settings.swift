@@ -469,6 +469,10 @@ struct Prefs: Codable, Equatable {
     /// so it's off unless switched on.
     var meetingWarning = false
     var meetingMinutes = 5
+    /// Santa's sleigh crosses the screen now and then after dark on Christmas Eve.
+    var santaSleigh = true
+    /// A goodnight from the paired Mac fades the lights out and pauses Twinkle until 7am.
+    var goodnightSleeps = true
 
     init() {}
 
@@ -481,6 +485,7 @@ struct Prefs: Codable, Equatable {
         case celebrateSpecialDays, partyLights
         case pauseOnCalls, sounds, christmasMorning, halloweenBats, snowOnDock
         case countdownTo, meetingWarning, meetingMinutes
+        case santaSleigh, goodnightSleeps
     }
 
     init(from decoder: Decoder) throws {
@@ -520,6 +525,8 @@ struct Prefs: Codable, Equatable {
         countdownTo = (try? c.decodeIfPresent(CountdownTarget.self, forKey: .countdownTo)) ?? d.countdownTo
         meetingWarning = try c.decodeIfPresent(Bool.self, forKey: .meetingWarning) ?? d.meetingWarning
         meetingMinutes = min(30, max(1, try c.decodeIfPresent(Int.self, forKey: .meetingMinutes) ?? d.meetingMinutes))
+        santaSleigh = try c.decodeIfPresent(Bool.self, forKey: .santaSleigh) ?? d.santaSleigh
+        goodnightSleeps = try c.decodeIfPresent(Bool.self, forKey: .goodnightSleeps) ?? d.goodnightSleeps
     }
 }
 

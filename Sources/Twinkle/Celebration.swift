@@ -86,7 +86,7 @@ final class Celebration: NSObject {
 
     static let partyHexes = ["#FF2E8A", "#FFB000", "#18D6C6", "#7C4DFF", "#2BE35E", "#FF6A00", "#2F8CFF"]
 
-    func show(_ banner: String, hidden: Bool) {
+    func show(_ banner: String, detail: String? = nil, hidden: Bool) {
         close()
         let screen = NSScreen.active
         let frame = screen.frame
@@ -157,8 +157,9 @@ final class Celebration: NSObject {
         root.addSublayer(confetti)
 
         // The banner, a third of the way down.
-        let pill = MessagePill.make(message: banner, detail: nil, maxWidth: size.width - 60, scale: scale,
-                                    colours: ["#FFC94A", "#FF7A45"], shadowTint: NSColor(calibratedRed: 0.5, green: 0.2, blue: 0, alpha: 1))
+        let pill = MessagePill.make(message: banner, detail: detail, maxWidth: size.width - 60, scale: scale,
+                                    colours: ["#FFC94A", "#FF7A45"], shadowTint: NSColor(calibratedRed: 0.5, green: 0.2, blue: 0, alpha: 1),
+                                    wrapWidth: banner.count > 40 ? 560 : nil)
         pill.position = CGPoint(x: size.width / 2, y: size.height * 0.64)
         pill.opacity = 0
         root.addSublayer(pill)

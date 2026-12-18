@@ -281,11 +281,47 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
+        // Presents from the paired Mac: waiting for their day, or ready to open.
+        let box = GiftBox.shared
+        if let present = box.due {
+            let who = present.name.trimmingCharacters(in: .whitespaces)
+            let open = NSMenuItem(title: who.isEmpty ? "Open Your Present 🎁" : "Open Your Present from \(who) 🎁",
+                                  action: #selector(openPresent), keyEquivalent: "")
+            open.target = self
+            open.image = symbol("gift.fill")
+            menu.addItem(open)
+        }
+        for present in box.waiting {
+            let who = present.name.trimmingCharacters(in: .whitespaces)
+            let from = who.isEmpty ? "A present" : "A present from \(who)"
+            menu.addItem(note("\(from) · \(GiftBox.whenText(present.opens ?? Date()))", symbol: "gift"))
+        }
+
         if prefs.twinkleCode != nil {
             let send = NSMenuItem(title: "Send a Twinkle ♥", action: #selector(sendTwinkle), keyEquivalent: "")
             send.target = self
             send.image = NSImage(systemSymbolName: "heart.fill", accessibilityDescription: nil)
             menu.addItem(send)
+
+            let more = NSMenu()
+            let options: [(String, String, Selector)] = [
+                ("Note…", "text.bubble", #selector(sendNote)),
+                ("Party…", "party.popper", #selector(sendParty)),
+                ("Goodnight 🌙", "moon.stars", #selector(sendGoodnight)),
+                ("Present…", "gift", #selector(sendPresent)),
+            ]
+            for (title, image, action) in options {
+                let i = NSMenuItem(title: title, action: action, keyEquivalent: "")
+                i.target = self
+                i.image = symbol(image)
+                more.addItem(i)
+            }
+            let moreItem = NSMenuItem(title: "Send Something Else", action: nil, keyEquivalent: "")
+            moreItem.submenu = more
+            moreItem.image = symbol("paperplane")
+            menu.addItem(moreItem)
+            menu.addItem(.separator())
+        } else if box.due != nil || !box.waiting.isEmpty {
             menu.addItem(.separator())
         }
 
@@ -388,6 +424,12 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         WhatsNewWindow.shared.show(WhatsNewModel(kind: .current, version: Updater.shared.currentVersion,
                                                  notes: ReleaseNotes.bundled()))
     }
+    @objc private func sendNote() { Compose.note() }
+    @objc private func sendParty() { Compose.party() }
+    @objc private func sendGoodnight() { TwinkleLink.shared.send(.goodnight, text: nil) }
+    @objc private func sendPresent() { Compose.present() }
+    @objc private func openPresent() { GiftBox.shared.openDue() }
+
     @objc private func sendTwinkle() {
         TwinkleLink.shared.send(name: settings.prefs.senderName)
     }
