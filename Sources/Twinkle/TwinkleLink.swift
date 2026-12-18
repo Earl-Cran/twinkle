@@ -255,11 +255,32 @@ final class TwinkleLink: NSObject, ObservableObject {
             guard let self else { return }
             guard ok else {
                 self.status = "Couldn't send it. Check your internet connection."
+                Self.confirm("Couldn't send it", detail: "Check your internet connection", kind: kind)
                 return
             }
             self.status = kind.sentStatus
             self.noteSent(parcel)
+            Self.confirm(kind.sentStatus, detail: nil, kind: kind)
         }
+    }
+
+    /// A quick word on this Mac that it's gone (or hasn't).
+    private static func confirm(_ message: String, detail: String?, kind: Parcel.Kind) {
+        let colours: [String]
+        let shadow: NSColor
+        switch kind {
+        case .goodnight:
+            colours = ["#4A5DA8", "#1E2760"]
+            shadow = NSColor(calibratedRed: 0, green: 0.02, blue: 0.15, alpha: 1)
+        case .present, .party:
+            colours = ["#FFC94A", "#FF7A45"]
+            shadow = NSColor(calibratedRed: 0.5, green: 0.2, blue: 0, alpha: 1)
+        default:
+            colours = ["#FF5C88", "#D3195A"]
+            shadow = NSColor(calibratedRed: 0.45, green: 0, blue: 0.15, alpha: 1)
+        }
+        Toast.show(message, detail: detail, colours: colours, shadow: shadow,
+                   hidden: AppSettings.shared.prefs.hideFromCapture, seconds: 3)
     }
 
     /// Sends a present that waits, wrapped, on the other Mac until `opens`.
@@ -272,6 +293,9 @@ final class TwinkleLink: NSObject, ObservableObject {
         sendParcel(parcel) { [weak self] ok in
             self?.status = ok ? "Present sent 🎁 Waiting for the other Mac to say it's arrived…"
                               : "Couldn't send the present yet. Twinkle will keep trying."
+            Self.confirm(ok ? "Present sent 🎁" : "Your present will go when you're online",
+                         detail: ok ? "It \(GiftBox.whenText(opens))" : "Twinkle keeps trying until it's arrived",
+                         kind: .present)
         }
     }
 

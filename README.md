@@ -29,6 +29,7 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
 - **Real weather:** add your town and it snows on screen whenever it's snowing outside.
+- **Santa's sleigh:** after dark on Christmas Eve, a sleigh and four reindeer cross the top of the screen every so often, trailing gold sparkles.
 - **Christmas morning:** on Christmas Day, snow and gold stars greet you with "Merry Christmas!" the first time you use your Mac.
 - **Halloween night:** bats flit across the screen after dark, and pumpkin lights flicker like candles.
 - **New Year's Eve:** a countdown from 23:59:50, then "Happy New Year!", an opening salvo and a minute and a half of fireworks (rings, willows, glitter, crossettes and more), ending in a grand finale.
@@ -46,6 +47,7 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Keyboard shortcuts:** ⌃⌥L for the lights and ⌃⌥S for snow.
 - **Sounds**, if you like: a chime when a twinkle arrives or a focus timer ends, a soft note before meetings, sleigh bells on Christmas morning and fireworks at New Year. All made in code, off by default and silent on calls.
 - **Send a twinkle:** pair two Macs with a code, then make the other Mac's lights pulse like a heartbeat with a shower of hearts and your name. This goes through ntfy.sh, a free messaging service. Only your name and a random code are sent. If the other Mac is off, asleep or locked, the twinkle waits up to 12 hours and appears when someone's there, saying when it was sent. You get a note when it's been seen, and a **Twinkle back** button sends one straight back.
+- **Notes, parties, goodnights and presents** for the paired Mac too. A goodnight shows a moon and stars, then puts that Mac's lights to sleep until 7am. A present waits, wrapped, until its day (Christmas Day unless you pick another), then sits in the corner of the screen to be unwrapped. These are sealed with AES-GCM using a key worked out from the pairing code, on a topic named after a fingerprint of the code, so ntfy.sh can't read them.
 - **Shortcuts actions:** lights, snow, theme, colours, pattern, bulbs, pause, resume, focus timer and Send a Twinkle, ready to use in the Shortcuts app and with Siri.
 - **Automation through `twinkle://` links** too, e.g. `twinkle://snow/toggle`, `twinkle://pause/60`, `twinkle://focus/25` or `twinkle://theme/halloween`.
 
@@ -93,6 +95,7 @@ Sources/Twinkle/
   Fireworks.swift, NewYear.swift      Fireworks and the midnight show
   Celebration.swift                   Special days and Christmas morning
   Bats.swift, Sounds.swift            Halloween bats; sounds made in code
+  Sleigh.swift, Presents.swift        Santa's sleigh; presents and the note prompts
   WelcomeTour.swift                   The first-run tour
   FocusTimer.swift, Meetings.swift    The focus timer; pulses before meetings
   Toast.swift                         Short messages under the lights

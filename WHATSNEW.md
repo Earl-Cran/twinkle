@@ -16,3 +16,6 @@ These notes appear in the pop-up when this version is ready to install. Keep eac
 - **Countdown to special days.** The number beside the icon can count down to the next birthday or anniversary as well as Christmas. Choose in Settings › Everyday.
 - **Meeting reminders.** Switch them on in Settings › Everyday and the lights pulse gently a few minutes before anything in your calendar.
 - **Smoother motion.** The lights wake the instant your pointer comes near and ease to a stop at the edge instead of hitting it. Messages settle in without a bounce and leave the way they came. The welcome tour slides between cards. With Reduce Motion on, every effect is gentler.
+- **Send a present.** Wrap a note for the other Mac. It waits there until Christmas Day (or a day you pick), then sits in the corner of the screen to be unwrapped. You'll hear when it's arrived and when it's opened.
+- **Notes, parties and goodnights.** Under Send Something Else: a note with the hearts, balloons and confetti for good news, or a moon and stars that puts the other Mac's lights to sleep for the night. These are sealed so only your two Macs can read them.
+- **Santa's sleigh.** After dark on Christmas Eve, a sleigh and reindeer cross the top of the screen every so often.
