@@ -96,6 +96,10 @@ extension BulbStyle: AppEnum {
         .pumpkin: "Pumpkins",
         .starOfDavid: "Stars of David",
         .year: "New Year",
+        .clover: "Four-Leaf Clovers",
+        .egg: "Easter Eggs",
+        .ghost: "Ghosts",
+        .cocktail: "Cocktails",
     ]
 }
 

@@ -16,6 +16,10 @@ struct BulbGeometry {
         case .heart: return length * 0.9
         case .pumpkin: return length * 0.98
         case .year: return length * 1.9
+        case .clover: return length * 0.95
+        case .egg: return length * 0.7
+        case .ghost: return length * 0.78
+        case .cocktail: return length * 0.86
         }
     }
 
@@ -28,6 +32,10 @@ struct BulbGeometry {
         case .heart: return length * 0.84
         case .pumpkin: return length * 0.8
         case .year: return length * 0.8
+        case .clover: return length * 0.95
+        case .egg: return length * 0.92
+        case .ghost: return length * 0.95
+        case .cocktail: return length * 1.0
         }
     }
 
@@ -36,8 +44,10 @@ struct BulbGeometry {
         case .classic: return length * 0.34
         case .festoon: return length * 0.3
         case .fairy, .icicle: return length * 0.12
-        case .star, .starOfDavid, .snowflake, .heart, .year: return length * 0.14
+        case .star, .starOfDavid, .snowflake, .heart, .year, .clover, .ghost: return length * 0.14
         case .pumpkin: return length * 0.18
+        case .egg: return length * 0.18
+        case .cocktail: return length * 0.1
         }
     }
 
@@ -46,8 +56,10 @@ struct BulbGeometry {
         case .classic: return length * 0.44
         case .festoon: return length * 0.36
         case .fairy, .icicle: return length * 0.16
-        case .star, .starOfDavid, .snowflake, .heart, .year: return length * 0.18
+        case .star, .starOfDavid, .snowflake, .heart, .year, .clover, .ghost: return length * 0.18
         case .pumpkin: return length * 0.14
+        case .egg: return length * 0.24
+        case .cocktail: return length * 0.14
         }
     }
 
@@ -210,6 +222,57 @@ final class BulbArt {
             return p.normalized(using: .winding)
         case .year:
             return yearPath(width: w, length: l)
+        case .clover:
+            // Four round leaves about the middle, and a little curling stem below.
+            let p = CGMutablePath()
+            let c = CGPoint(x: w / 2, y: l * 0.56)
+            let r = min(w, l) * 0.22
+            for (dx, dy) in [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)] as [(CGFloat, CGFloat)] {
+                let centre = CGPoint(x: c.x + dx * r * 0.95, y: c.y + dy * r * 0.95)
+                p.addEllipse(in: CGRect(x: centre.x - r, y: centre.y - r, width: r * 2, height: r * 2))
+            }
+            let stem = CGMutablePath()
+            stem.move(to: CGPoint(x: c.x, y: c.y - r))
+            stem.addQuadCurve(to: CGPoint(x: c.x + r * 0.9, y: l * 0.03), control: CGPoint(x: c.x - r * 0.1, y: l * 0.08))
+            p.addPath(stem.copy(strokingWithWidth: r * 0.38, lineCap: .round, lineJoin: .round, miterLimit: 4))
+            return p.normalized(using: .winding)
+        case .egg:
+            // Narrow end up by the socket, fuller below.
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: w / 2, y: l))
+            p.addCurve(to: CGPoint(x: 0, y: l * 0.36), control1: CGPoint(x: w * 0.14, y: l), control2: CGPoint(x: 0, y: l * 0.66))
+            p.addCurve(to: CGPoint(x: w / 2, y: 0), control1: CGPoint(x: 0, y: l * 0.12), control2: CGPoint(x: w * 0.22, y: 0))
+            p.addCurve(to: CGPoint(x: w, y: l * 0.36), control1: CGPoint(x: w * 0.78, y: 0), control2: CGPoint(x: w, y: l * 0.12))
+            p.addCurve(to: CGPoint(x: w / 2, y: l), control1: CGPoint(x: w, y: l * 0.66), control2: CGPoint(x: w * 0.86, y: l))
+            p.closeSubpath()
+            return p
+        case .ghost:
+            // A rounded head by the socket, a wavy hem below, and two eyes to see through.
+            let p = CGMutablePath()
+            let hem = l * 0.2
+            p.move(to: CGPoint(x: 0, y: hem))
+            p.addLine(to: CGPoint(x: 0, y: l - w / 2))
+            p.addArc(center: CGPoint(x: w / 2, y: l - w / 2), radius: w / 2, startAngle: .pi, endAngle: 0, clockwise: true)
+            p.addLine(to: CGPoint(x: w, y: hem))
+            for k in 0..<3 {
+                let x0 = w - CGFloat(k) * w / 3
+                p.addQuadCurve(to: CGPoint(x: x0 - w / 3, y: hem), control: CGPoint(x: x0 - w / 6, y: -hem * 0.6))
+            }
+            p.closeSubpath()
+            p.addEllipse(in: CGRect(x: w * 0.24, y: l * 0.52, width: w * 0.16, height: l * 0.17))
+            p.addEllipse(in: CGRect(x: w * 0.6, y: l * 0.52, width: w * 0.16, height: l * 0.17))
+            return p.normalized(using: .evenOdd)
+        case .cocktail:
+            // A cocktail glass hanging by its rim: the bowl, a stem and a round foot.
+            let p = CGMutablePath()
+            p.move(to: CGPoint(x: 0, y: l))
+            p.addLine(to: CGPoint(x: w, y: l))
+            p.addLine(to: CGPoint(x: w * 0.56, y: l * 0.46))
+            p.addLine(to: CGPoint(x: w * 0.44, y: l * 0.46))
+            p.closeSubpath()
+            p.addRect(CGRect(x: w * 0.455, y: l * 0.1, width: w * 0.09, height: l * 0.4))
+            p.addEllipse(in: CGRect(x: w * 0.2, y: 0, width: w * 0.6, height: l * 0.13))
+            return p.normalized(using: .winding)
         case .star:
             // Five points, one pointing down (away from the socket).
             let p = CGMutablePath()
@@ -271,6 +334,25 @@ final class BulbArt {
             ctx.fillEllipse(in: CGRect(x: w * 0.3, y: l * 0.5, width: w * 0.14, height: l * 0.26))
         case .year:
             break   // the digits are too thin for a highlight
+        case .clover:
+            ctx.fillEllipse(in: CGRect(x: w * 0.4, y: l * 0.74, width: w * 0.1, height: l * 0.1))
+        case .egg:
+            // A painted zigzag band, and a shine.
+            ctx.setStrokeColor(NSColor.white.withAlphaComponent(alpha * 0.9).cgColor)
+            ctx.setLineWidth(max(1, w * 0.07))
+            ctx.setLineJoin(.round)
+            let y = l * 0.42, h = l * 0.07
+            ctx.move(to: CGPoint(x: w * 0.04, y: y))
+            for k in 1...6 {
+                ctx.addLine(to: CGPoint(x: w * 0.04 + w * 0.92 * CGFloat(k) / 6, y: k.isMultiple(of: 2) ? y : y + h))
+            }
+            ctx.strokePath()
+            ctx.fillEllipse(in: CGRect(x: w * 0.24, y: l * 0.6, width: w * 0.16, height: l * 0.2))
+        case .ghost:
+            ctx.fillEllipse(in: CGRect(x: w * 0.2, y: l * 0.76, width: w * 0.16, height: l * 0.1))
+        case .cocktail:
+            // An olive in the glass.
+            ctx.fillEllipse(in: CGRect(x: w * 0.42, y: l * 0.68, width: w * 0.16, height: w * 0.16))
         }
     }
 

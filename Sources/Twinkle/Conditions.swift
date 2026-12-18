@@ -30,6 +30,9 @@ final class Conditions: NSObject, ObservableObject {
     @Published private(set) var weatherSnowing = false
     @Published private(set) var weatherAmount: Double = 0.5
     @Published private(set) var weatherWind: Double = 0
+    /// For frost and rain on the glass.
+    @Published private(set) var weatherFreezing = false
+    @Published private(set) var weatherRaining = false
     @Published private(set) var weatherSummary = ""
 
     /// Text in the settings' location box (not saved until a town is found).
@@ -126,7 +129,8 @@ final class Conditions: NSObject, ObservableObject {
     @objc private func tick() {
         evaluate()
         let prefs = settings.prefs
-        let needsWeather = prefs.snowFollowsWeather || (prefs.scheduleEvenings && prefs.eveningStart == -1)
+        let needsWeather = prefs.snowFollowsWeather || prefs.frostOnGlass || prefs.rainOnGlass
+            || (prefs.scheduleEvenings && prefs.eveningStart == -1)
         if needsWeather, prefs.place != nil, Date() >= nextWeatherAttempt {
             fetchWeather()
         }
@@ -292,6 +296,9 @@ final class Conditions: NSObject, ObservableObject {
         if snowing != weatherSnowing { weatherSnowing = snowing }
         if report.amount != weatherAmount { weatherAmount = report.amount }
         if report.wind != weatherWind { weatherWind = report.wind }
+        let freezing = (report.temperature ?? 99) <= 0
+        if freezing != weatherFreezing { weatherFreezing = freezing }
+        if report.isRain != weatherRaining { weatherRaining = report.isRain }
 
         let town = place.name.components(separatedBy: ",").first ?? place.name
         let summary = "\(report.description) in \(town)"
@@ -308,8 +315,12 @@ struct WeatherReport: Sendable {
     var windSpeed: Double
     var windDirection: Double
     var sunset: Date?
+    /// °C, when known.
+    var temperature: Double? = nil
 
     var isSnow: Bool { [71, 73, 75, 77, 85, 86].contains(code) || snowfall > 0 }
+    /// Drizzle, rain, showers or thunderstorms (not snow).
+    var isRain: Bool { (51...67).contains(code) || (80...82).contains(code) || (95...99).contains(code) }
 
     var amount: Double {
         switch code {
@@ -358,7 +369,7 @@ enum WeatherService {
         c.queryItems = [
             URLQueryItem(name: "latitude", value: String(latitude)),
             URLQueryItem(name: "longitude", value: String(longitude)),
-            URLQueryItem(name: "current", value: "weather_code,snowfall,wind_speed_10m,wind_direction_10m"),
+            URLQueryItem(name: "current", value: "weather_code,snowfall,wind_speed_10m,wind_direction_10m,temperature_2m"),
             URLQueryItem(name: "daily", value: "sunset"),
             URLQueryItem(name: "timezone", value: "auto"),
             URLQueryItem(name: "forecast_days", value: "1"),
@@ -371,6 +382,7 @@ enum WeatherService {
                 let snowfall: Double?
                 let wind_speed_10m: Double?
                 let wind_direction_10m: Double?
+                let temperature_2m: Double?
             }
             struct Daily: Decodable {
                 let sunset: [String]?
@@ -394,7 +406,8 @@ enum WeatherService {
             snowfall: r.current.snowfall ?? 0,
             windSpeed: r.current.wind_speed_10m ?? 0,
             windDirection: r.current.wind_direction_10m ?? 0,
-            sunset: sunset
+            sunset: sunset,
+            temperature: r.current.temperature_2m
         )
     }
 

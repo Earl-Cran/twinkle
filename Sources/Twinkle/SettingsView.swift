@@ -206,6 +206,13 @@ private struct LightsTab: View {
             LightsSections(style: $settings.menuBar, settings: settings)
 
             Section {
+                Toggle("Lights along the Dock too", isOn: $settings.prefs.dockLights)
+            } footer: {
+                Text("A smaller string along the top of the Dock, in the same style. Twinkle works out where the Dock is without asking for any permission, so on an unusual Dock they may not line up exactly. They're left off while the Dock is on a side or hides itself, and with the lights on the desktop only.")
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Dim the lights late at night (10pm–7am)", isOn: $settings.prefs.dimAtNight)
                 Toggle("Sparkle on the hour", isOn: $settings.prefs.sparkleOnHour)
                 Toggle("Colourful, twinkling menu bar icon", isOn: $settings.prefs.colourfulIcon)
@@ -339,6 +346,20 @@ private struct EffectsTab: View {
             Section {
                 Toggle("Snow when it's snowing outside", isOn: $settings.prefs.snowFollowsWeather)
                     .disabled(settings.prefs.place == nil)
+                HStack {
+                    Toggle("Frost in the corners when it's freezing", isOn: $settings.prefs.frostOnGlass)
+                        .disabled(settings.prefs.place == nil)
+                    Spacer()
+                    Button("Preview") { NotificationCenter.default.post(name: .twinklePreviewGlass, object: "frost") }
+                        .glassButton()
+                }
+                HStack {
+                    Toggle("Raindrops on the glass when it's raining", isOn: $settings.prefs.rainOnGlass)
+                        .disabled(settings.prefs.place == nil)
+                    Spacer()
+                    Button("Preview") { NotificationCenter.default.post(name: .twinklePreviewGlass, object: "rain") }
+                        .glassButton()
+                }
                 if settings.prefs.place == nil {
                     Text("Add your town in General first.")
                         .font(.callout)
@@ -350,7 +371,7 @@ private struct EffectsTab: View {
             } header: {
                 Text("Real weather")
             } footer: {
-                Text("While it's snowing where you are, snow falls on your screen too, with the real wind direction, even when the switch above is off.")
+                Text("While it's snowing where you are, snow falls on your screen too, with the real wind direction, even when the switch above is off. When it's below freezing, frost creeps in from the corners of the screen: rub it away with the pointer and it slowly grows back. When it's raining, drops gather on the glass and now and then one runs down.")
                     .foregroundStyle(.secondary)
             }
 

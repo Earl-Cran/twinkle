@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var newYear: NewYearShow!
     private var heartBurst: HeartBurst!
     private let sleigh = SleighFlights()
+    private let glass = GlassWeather()
     private var celebration: Celebration!
     private var specialDayWatcher: SpecialDayWatcher!
     private var bats: BatFlights!
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         center.addObserver(self, selector: #selector(parcelArrived(_:)), name: .twinkleParcel, object: nil)
         center.addObserver(self, selector: #selector(presentUnwrapped(_:)), name: .twinkleUnwrapped, object: nil)
         center.addObserver(self, selector: #selector(previewSleigh), name: .twinklePreviewSleigh, object: nil)
+        center.addObserver(self, selector: #selector(previewGlass(_:)), name: .twinklePreviewGlass, object: nil)
         center.addObserver(self, selector: #selector(christmasMorning), name: .twinkleChristmasMorning, object: nil)
         center.addObserver(self, selector: #selector(previewBats), name: .twinklePreviewBats, object: nil)
         center.addObserver(self, selector: #selector(openSettings), name: .twinkleOpenSettings, object: nil)
@@ -182,6 +184,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sleigh.flyNow()
     }
 
+    @objc private func previewGlass(_ note: Notification) {
+        glass.preview(note.object as? String ?? "frost")
+    }
+
     /// A note, a party or a goodnight from the paired Mac (or a preview of one).
     @objc private func parcelArrived(_ note: Notification) {
         guard let parcel = note.userInfo?["parcel"] as? Parcel else { return }
@@ -279,7 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             style: strandStyle,
             colors: colours,
             dim: prefs.dimAtNight && conditions.isNight ? 0.45 : 1,
-            behindWindows: prefs.lightsBehindWindows
+            behindWindows: prefs.lightsBehindWindows,
+            dock: prefs.dockLights
         )
         menuBarLights.refresh(config: lights, powerSaving: conditions.powerSaving, hidden: prefs.hideFromCapture,
                               sparkleOnHour: prefs.sparkleOnHour, suspended: conditions.steppingAside, force: force)
@@ -324,6 +331,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                        behindWindows: prefs.effectsBehindWindows)
         GiftBox.shared.refresh(suspended: conditions.steppingAside, paused: conditions.paused,
                                hidden: prefs.hideFromCapture)
+
+        // Frost and rain on the glass, from the weather in your town.
+        let realWeather = prefs.place != nil && !conditions.paused
+        glass.refresh(frost: realWeather && prefs.frostOnGlass && conditions.weatherFreezing,
+                      rain: realWeather && prefs.rainOnGlass && conditions.weatherRaining,
+                      suspended: conditions.steppingAside, hidden: prefs.hideFromCapture,
+                      behindWindows: prefs.effectsBehindWindows)
 
         MeetingWatcher.shared.configure(enabled: prefs.meetingWarning, minutes: prefs.meetingMinutes)
         updateBadge()

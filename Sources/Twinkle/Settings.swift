@@ -73,6 +73,7 @@ enum Palette: String, CaseIterable, Codable, Identifiable, Sendable {
 
 enum BulbStyle: String, CaseIterable, Codable, Identifiable, Sendable {
     case classic, fairy, festoon, icicle, star, heart, snowflake, pumpkin, starOfDavid, year
+    case clover, egg, ghost, cocktail
 
     var id: String { rawValue }
 
@@ -88,6 +89,10 @@ enum BulbStyle: String, CaseIterable, Codable, Identifiable, Sendable {
         case .pumpkin: return "Pumpkins"
         case .starOfDavid: return "Stars of David"
         case .year: return "New Year (\(BulbStyle.yearText))"
+        case .clover: return "Four-Leaf Clovers"
+        case .egg: return "Easter Eggs"
+        case .ghost: return "Ghosts"
+        case .cocktail: return "Cocktails"
         }
     }
 
@@ -473,6 +478,12 @@ struct Prefs: Codable, Equatable {
     var santaSleigh = true
     /// A goodnight from the paired Mac fades the lights out and pauses Twinkle until 7am.
     var goodnightSleeps = true
+    /// A second, smaller string of lights along the top of the Dock.
+    var dockLights = false
+    /// With a town set: frost creeps in from the corners while it's freezing there.
+    var frostOnGlass = true
+    /// With a town set: raindrops on the glass while it's raining there. Off unless chosen (it rains a lot).
+    var rainOnGlass = false
 
     init() {}
 
@@ -485,7 +496,7 @@ struct Prefs: Codable, Equatable {
         case celebrateSpecialDays, partyLights
         case pauseOnCalls, sounds, christmasMorning, halloweenBats, snowOnDock
         case countdownTo, meetingWarning, meetingMinutes
-        case santaSleigh, goodnightSleeps
+        case santaSleigh, goodnightSleeps, dockLights, frostOnGlass, rainOnGlass
     }
 
     init(from decoder: Decoder) throws {
@@ -527,6 +538,9 @@ struct Prefs: Codable, Equatable {
         meetingMinutes = min(30, max(1, try c.decodeIfPresent(Int.self, forKey: .meetingMinutes) ?? d.meetingMinutes))
         santaSleigh = try c.decodeIfPresent(Bool.self, forKey: .santaSleigh) ?? d.santaSleigh
         goodnightSleeps = try c.decodeIfPresent(Bool.self, forKey: .goodnightSleeps) ?? d.goodnightSleeps
+        dockLights = try c.decodeIfPresent(Bool.self, forKey: .dockLights) ?? d.dockLights
+        frostOnGlass = try c.decodeIfPresent(Bool.self, forKey: .frostOnGlass) ?? d.frostOnGlass
+        rainOnGlass = try c.decodeIfPresent(Bool.self, forKey: .rainOnGlass) ?? d.rainOnGlass
     }
 }
 

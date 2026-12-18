@@ -10,6 +10,8 @@ struct LightsConfig: Equatable {
     var dim: Double
     /// On the desktop only, behind app windows.
     var behindWindows = false
+    /// A smaller string along the top of the Dock too.
+    var dock = false
 }
 
 extension NSWindow.Level {
@@ -24,6 +26,16 @@ final class MenuBarLights: NSObject {
     private var overlays: [CGDirectDisplayID: LightsOverlay] = [:]
     private var last: LightsConfig?
     private var sparkleTimer: Timer?
+    /// The string along the Dock, and where the Dock was when it was hung.
+    private var dockOverlay: LightsOverlay?
+    private var dockFrame: CGRect?
+    private var dockTimer: Timer?
+    private var lastPowerSaving = false
+    private var lastHidden = true
+    private var lastSuspended = false
+
+    /// Every string, the Dock's included.
+    private var allOverlays: [LightsOverlay] { Array(overlays.values) + (dockOverlay.map { [$0] } ?? []) }
 
     init(settings: AppSettings) {
         self.settings = settings
@@ -33,12 +45,15 @@ final class MenuBarLights: NSObject {
     func refresh(config: LightsConfig, powerSaving: Bool, hidden: Bool, sparkleOnHour: Bool,
                  suspended: Bool = false, force: Bool = false) {
         scheduleSparkle(sparkleOnHour && config.enabled)
+        lastPowerSaving = powerSaving
+        lastHidden = hidden
+        lastSuspended = suspended
 
         if force || config != last {
             last = config
             rebuild(config)
         }
-        for overlay in overlays.values {
+        for overlay in allOverlays {
             overlay.setPowerSaving(powerSaving)
             overlay.hideFromCapture(hidden)
             overlay.setSuspended(suspended)
@@ -46,6 +61,7 @@ final class MenuBarLights: NSObject {
     }
 
     private func rebuild(_ config: LightsConfig) {
+        rebuildDock(config)
         guard config.enabled else {
             overlays.values.forEach { $0.close() }
             overlays.removeAll()
@@ -106,17 +122,97 @@ final class MenuBarLights: NSObject {
 
     /// Pulse every string of lights like a heartbeat.
     func heartbeat() {
-        overlays.values.forEach { $0.heartbeat() }
+        allOverlays.forEach { $0.heartbeat() }
     }
 
     /// Three slow, soft pulses on every string, before a meeting.
     func remind() {
-        overlays.values.forEach { $0.remind() }
+        allOverlays.forEach { $0.remind() }
     }
 
     /// A burst of random twinkling on every string.
     func sparkle() {
-        overlays.values.forEach { $0.sparkle() }
+        allOverlays.forEach { $0.sparkle() }
+    }
+
+    // MARK: Along the Dock
+
+    /// Hangs (or takes down) the string along the Dock. The Dock's size comes from the same estimate
+    /// the snow uses, so no Accessibility permission is needed. Not shown with the Dock on a side,
+    /// hiding itself, or with the lights behind windows (the Dock would cover them).
+    private func rebuildDock(_ config: LightsConfig) {
+        let wanted = config.enabled && config.dock && !config.behindWindows
+        guard wanted, let dock = DockShape.current() else {
+            dockOverlay?.close()
+            dockOverlay = nil
+            dockFrame = nil
+            if !wanted {
+                dockTimer?.invalidate()
+                dockTimer = nil
+            } else {
+                watchDock()   // it may come back, say from the side to the bottom
+            }
+            return
+        }
+        guard let screen = NSScreen.screens.first(where: { $0.frame.intersects(dock) }) else { return }
+        dockFrame = dock
+        var style = config.style
+        style.bulbSize *= 0.72
+        style.dropHeight = 6
+        style.dropWidth = max(36, style.dropWidth * 0.6)
+        let geo = BulbGeometry(length: CGFloat(style.bulbSize), style: style.bulbStyle)
+        let above = geo.glowSize / 2
+        let height = above + CGFloat(style.dropHeight) + geo.reach + 4
+        let frame = CGRect(x: dock.minX - 8, y: dock.maxY + 1 - (height - above),
+                           width: dock.width + 16, height: height)
+        let overlay = dockOverlay ?? LightsOverlay(level: NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.dockWindow)) + 1))
+        dockOverlay = overlay
+        let colors = config.colors.compactMap { NSColor(hex: $0) }
+        let scale = screen.backingScaleFactor
+        overlay.configure(frame: frame, scale: scale) { size in
+            let hookY = size.height - above
+            let inset: CGFloat = 18   // clear of the Dock's rounded corners
+            let usable = max(40, size.width - inset * 2)
+            let spans = max(1, Int((usable / max(30, CGFloat(style.dropWidth))).rounded()))
+            let step = usable / CGFloat(spans)
+            let anchors = (0...spans).map { CGPoint(x: inset + CGFloat($0) * step, y: hookY) }
+            let plan = StrandPlan(
+                anchors: anchors,
+                sagDirection: CGVector(dx: 0, dy: -1),
+                sag: CGFloat(style.dropHeight),
+                bulbDirection: CGVector(dx: 0, dy: -1),
+                followCurve: 0.5,
+                tilt: 0.1,
+                interactive: false,   // the pointer's busy in the Dock; don't jiggle the lights
+                maxPush: 0
+            )
+            return Strand(plan: plan, style: style, colors: colors.isEmpty ? [.systemRed] : colors,
+                          scale: scale, dim: CGFloat(config.dim))
+        }
+        overlay.setPowerSaving(lastPowerSaving)
+        overlay.hideFromCapture(lastHidden)
+        overlay.setSuspended(lastSuspended)
+        watchDock()
+    }
+
+    /// The Dock grows and shrinks as apps open and quit; follow it.
+    private func watchDock() {
+        guard dockTimer == nil else { return }
+        dockTimer = Timer.scheduledTimer(timeInterval: 3, target: self, selector: #selector(checkDock),
+                                         userInfo: nil, repeats: true)
+        dockTimer?.tolerance = 1
+    }
+
+    @objc private func checkDock() {
+        guard let config = last else { return }
+        let now = DockShape.current()
+        let moved: Bool
+        switch (now, dockFrame) {
+        case (nil, nil): moved = false
+        case let (a?, b?): moved = abs(a.width - b.width) > 2 || abs(a.minX - b.minX) > 2 || abs(a.maxY - b.maxY) > 2
+        default: moved = true
+        }
+        if moved { rebuildDock(config) }
     }
 
     // MARK: Sparkle on the hour
@@ -140,7 +236,7 @@ final class MenuBarLights: NSObject {
 
     @objc private func hourStruck() {
         sparkleTimer = nil
-        overlays.values.forEach { $0.sparkle() }
+        allOverlays.forEach { $0.sparkle() }
         scheduleSparkle(true)
     }
 }
