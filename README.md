@@ -15,8 +15,8 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 ## Features
 
 **Lights**
-- **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar.
-- **10 bulb styles:** Classic, Fairy Lights, Festoon, Icicles, Stars, Hearts, Snowflakes, Pumpkins, Stars of David and the new year's digits. Each theme picks the bulbs that suit it.
+- **Menu bar lights** on every display, hanging in loops from the bottom of the menu bar, and optionally a smaller string **along the Dock** (no permission needed: the Dock's size is estimated).
+- **14 bulb styles:** Classic, Fairy Lights, Festoon, Icicles, Stars, Hearts, Snowflakes, Pumpkins, Stars of David, the new year's digits, Four-Leaf Clovers, Easter Eggs, Ghosts and Cocktails. Each theme picks the bulbs that suit it.
 - **On the desktop only**, if you like: lights and snow can sit behind your windows.
 - **13 colour palettes**, including Custom, and **7 patterns** with adjustable speed.
 - **Push the lights aside with the pointer.** They swing out of the way, then spring back.
@@ -28,7 +28,7 @@ It runs on any Mac, Apple silicon or Intel, with macOS 14 or newer. Once it's in
 - **Settling snow** builds up on the tops of windows, along the top of the Dock and along the bottom of the screen. Move a window and its snow pours off.
 - **Gusts:** shake the pointer quickly from side to side and a gust blows snow off everything.
 - **A robin** visits snowy window edges. **A snowman** builds itself once the snow is deep. Touch it and it falls apart.
-- **Real weather:** add your town and it snows on screen whenever it's snowing outside.
+- **Real weather:** add your town and it snows on screen whenever it's snowing outside. Frost creeps in from the corners when it's freezing (the pointer melts it), and raindrops gather on the glass when it's raining, if you like.
 - **Santa's sleigh:** after dark on Christmas Eve, a sleigh and four reindeer cross the top of the screen every so often, trailing gold sparkles.
 - **Christmas morning:** on Christmas Day, snow and gold stars greet you with "Merry Christmas!" the first time you use your Mac.
 - **Halloween night:** bats flit across the screen after dark, and pumpkin lights flicker like candles.
@@ -96,6 +96,7 @@ Sources/Twinkle/
   Celebration.swift                   Special days and Christmas morning
   Bats.swift, Sounds.swift            Halloween bats; sounds made in code
   Sleigh.swift, Presents.swift        Santa's sleigh; presents and the note prompts
+  Glass.swift                         Frost and rain on the glass
   WelcomeTour.swift                   The first-run tour
   FocusTimer.swift, Meetings.swift    The focus timer; pulses before meetings
   Toast.swift                         Short messages under the lights

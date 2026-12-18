@@ -248,85 +248,108 @@ private final class FrostPane {
         })
     }
 
-    /// Frost growing out from the bottom-left corner of a box this size: a pale haze, feathery
-    /// ice crystals branching inwards, and fine specks. Other corners are mirror images.
+    /// Frost growing out from the bottom-left corner of a box this size: a pale haze, a fine grain
+    /// of rime along both edges, feathery ferns of ice curling inwards, tiny six-armed crystals and
+    /// specks. The other corners are mirror images.
     private static func frostArt(size: CGSize, scale: CGFloat) -> CGImage? {
         let pw = max(1, Int(size.width * scale)), ph = max(1, Int(size.height * scale))
         guard let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         ctx.scaleBy(x: scale, y: scale)
-        let reach = max(size.width, size.height)
+        let w = size.width, h = size.height
+        func rnd(_ a: CGFloat, _ b: CGFloat) -> CGFloat { CGFloat.random(in: a...b) }
+        func ice(_ alpha: CGFloat) -> CGColor { CGColor(srgbRed: 0.97, green: 0.99, blue: 1, alpha: alpha) }
+        func fade(_ x: CGFloat, _ y: CGFloat) -> CGFloat { max(0, 1 - hypot(x / w, y / h) * 1.05) }
 
         // The haze, thickest in the corner.
-        let haze = [CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.34),
-                    CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.12),
+        let haze = [CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.30),
+                    CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0.10),
                     CGColor(srgbRed: 0.93, green: 0.97, blue: 1, alpha: 0)] as CFArray
-        if let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: haze, locations: [0, 0.4, 1]) {
-            ctx.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: reach * 0.85, options: [])
+        if let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: haze, locations: [0, 0.35, 1]) {
+            ctx.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: max(w, h) * 0.8, options: [])
         }
 
-        // Feathery crystals: each stem leans inwards and sprouts short side shoots.
-        ctx.setLineCap(.round)
-        func fade(_ p: CGPoint) -> CGFloat {
-            let d = hypot(p.x / size.width, p.y / size.height)
-            return max(0, 0.62 - d * 0.62)
+        // A fine grain of rime hugging both edges.
+        for _ in 0..<1600 {
+            let t = pow(rnd(0, 1), 1.7), d = pow(rnd(0, 1), 2.2) * 34
+            let (x, y) = Bool.random() || Double.random(in: 0...1) < 0.1 ? (t * w, d) : (d, t * h)
+            let r = rnd(0.8, 3.2)
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: rnd(0.05, 0.12) * fade(x, y) * 1.4))
+            ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
         }
-        func grow(_ start: CGPoint, angle: CGFloat, length: CGFloat, depth: Int) {
-            var p = start
-            var a = angle
-            var step = length
+
+        // Ferns of ice: a gently curving stem with short shoots either side, now and then a smaller fern.
+        ctx.setLineCap(.round)
+        func fern(_ start: CGPoint, angle: CGFloat, step: CGFloat, depth: Int, width: CGFloat, alpha: CGFloat, sub: Bool) {
+            let bend = rnd(-0.09, 0.09)
+            var p = start, a = angle, len = step
             for i in 0..<depth {
-                let end = CGPoint(x: p.x + cos(a) * step, y: p.y + sin(a) * step)
-                let alpha = fade(end)
-                if alpha < 0.03 { return }
-                ctx.setStrokeColor(CGColor(srgbRed: 0.96, green: 0.99, blue: 1, alpha: alpha))
-                ctx.setLineWidth(max(0.35, 1.3 - CGFloat(i) * 0.12))
+                let end = CGPoint(x: p.x + cos(a) * len, y: p.y + sin(a) * len)
+                let al = alpha * fade(end.x, end.y)
+                if al < 0.025 { return }
+                let taper = 1 - CGFloat(i) / CGFloat(depth + 2)
+                ctx.setStrokeColor(ice(al))
+                ctx.setLineWidth(max(0.25, width * taper))
                 ctx.move(to: p)
                 ctx.addLine(to: end)
                 ctx.strokePath()
-                // Side shoots, both ways, like a fern of ice.
-                for side in [-1.0, 1.0] as [CGFloat] where Double.random(in: 0...1) < 0.7 {
-                    let sa = a + side * (.pi / 3 + CGFloat.random(in: -0.15...0.15))
-                    let sl = step * CGFloat.random(in: 0.3...0.6)
-                    let sEnd = CGPoint(x: end.x + cos(sa) * sl, y: end.y + sin(sa) * sl)
-                    ctx.setStrokeColor(CGColor(srgbRed: 0.96, green: 0.99, blue: 1, alpha: alpha * 0.8))
-                    ctx.setLineWidth(max(0.3, 0.9 - CGFloat(i) * 0.1))
+                for side in [-1.0, 1.0] as [CGFloat] where Double.random(in: 0...1) < 0.85 {
+                    let sa = a + side * rnd(42, 62) * .pi / 180
+                    let sl = len * rnd(0.28, 0.5)
+                    ctx.setStrokeColor(ice(al * 0.75))
+                    ctx.setLineWidth(max(0.22, width * 0.55 * taper))
                     ctx.move(to: end)
-                    ctx.addLine(to: sEnd)
+                    ctx.addLine(to: CGPoint(x: end.x + cos(sa) * sl, y: end.y + sin(sa) * sl))
                     ctx.strokePath()
+                    if sub && Double.random(in: 0...1) < 0.18 {
+                        fern(end, angle: sa, step: len * 0.5, depth: 3, width: width * 0.6, alpha: alpha * 0.8, sub: false)
+                    }
                 }
                 p = end
-                a += CGFloat.random(in: -0.22...0.22)
-                step *= CGFloat.random(in: 0.8...0.95)
+                a += bend + rnd(-0.08, 0.08)
+                len *= rnd(0.86, 0.97)
             }
         }
-        // Stems along both edges, more of them near the corner, plus a few from the corner itself.
-        for _ in 0..<26 {
-            let x = size.width * pow(CGFloat.random(in: 0...1), 1.6) * 0.8
-            grow(CGPoint(x: x, y: 0), angle: .pi / 2 + CGFloat.random(in: -0.7...0.7),
-                 length: CGFloat.random(in: 10...22), depth: Int.random(in: 6...10))
+        for _ in 0..<60 {
+            fern(CGPoint(x: w * pow(rnd(0, 1), 1.5) * 0.85, y: rnd(0, 6)), angle: .pi / 2 + rnd(-1, 1),
+                 step: rnd(5, 11), depth: Int.random(in: 5...9), width: 1, alpha: 0.75, sub: true)
         }
-        for _ in 0..<20 {
-            let y = size.height * pow(CGFloat.random(in: 0...1), 1.6) * 0.8
-            grow(CGPoint(x: 0, y: y), angle: CGFloat.random(in: -0.7...0.7),
-                 length: CGFloat.random(in: 10...22), depth: Int.random(in: 6...10))
+        for _ in 0..<45 {
+            fern(CGPoint(x: rnd(0, 6), y: h * pow(rnd(0, 1), 1.5) * 0.85), angle: rnd(-1, 1),
+                 step: rnd(5, 11), depth: Int.random(in: 5...9), width: 1, alpha: 0.75, sub: true)
         }
-        for _ in 0..<8 {
-            grow(.zero, angle: .pi / 4 + CGFloat.random(in: -0.5...0.5),
-                 length: CGFloat.random(in: 16...26), depth: Int.random(in: 8...11))
+        for _ in 0..<14 {
+            fern(CGPoint(x: rnd(0, 10), y: rnd(0, 10)), angle: .pi / 4 + rnd(-0.6, 0.6),
+                 step: rnd(9, 15), depth: Int.random(in: 7...10), width: 1.2, alpha: 0.8, sub: true)
         }
 
-        // Fine specks of rime.
-        for _ in 0..<420 {
-            let r = pow(CGFloat.random(in: 0...1), 1.8)
-            let a = CGFloat.random(in: 0...(.pi / 2))
-            let p = CGPoint(x: cos(a) * r * size.width * 0.9, y: sin(a) * r * size.height * 0.9)
-            let alpha = fade(p) * CGFloat.random(in: 0.4...0.9)
-            guard alpha > 0.03 else { continue }
-            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: alpha))
-            let d = CGFloat.random(in: 0.5...1.6)
-            ctx.fillEllipse(in: CGRect(x: p.x, y: p.y, width: d, height: d))
+        // Tiny six-armed crystals.
+        ctx.setLineWidth(0.35)
+        for _ in 0..<260 {
+            let t = pow(rnd(0, 1), 1.6), d = pow(rnd(0, 1), 1.6) * 90
+            let (x, y) = Double.random(in: 0...1) < 0.55 ? (t * w, d) : (d, t * h)
+            let al = fade(x, y) * rnd(0.3, 0.6)
+            guard al >= 0.04 else { continue }
+            let r = rnd(1.2, 3.5), turn = rnd(0, .pi)
+            ctx.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: al))
+            for k in 0..<6 {
+                let aa = turn + CGFloat(k) * .pi / 3
+                ctx.move(to: CGPoint(x: x, y: y))
+                ctx.addLine(to: CGPoint(x: x + cos(aa) * r, y: y + sin(aa) * r))
+            }
+            ctx.strokePath()
+        }
+
+        // Fine specks.
+        for _ in 0..<500 {
+            let r = pow(rnd(0, 1), 1.8), a = rnd(0, .pi / 2)
+            let x = cos(a) * r * w * 0.9, y = sin(a) * r * h * 0.9
+            let al = fade(x, y) * rnd(0.3, 0.8)
+            guard al > 0.03 else { continue }
+            let d = rnd(0.4, 1.3)
+            ctx.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: al))
+            ctx.fillEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d))
         }
         return ctx.makeImage()
     }
