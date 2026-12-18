@@ -385,6 +385,10 @@ final class TwinkleLink: NSObject, ObservableObject {
             var components = URLComponents(string: "https://ntfy.sh/\(topic)/json")!
             if let last = UserDefaults.standard.string(forKey: lastKey) {
                 components.queryItems = [URLQueryItem(name: "since", value: last)]
+            } else if secure {
+                // First time on the private topic (say, just after updating): pick up anything from
+                // the last 12 hours, such as a present sent before this Mac had the new version.
+                components.queryItems = [URLQueryItem(name: "since", value: "12h")]
             }
             guard let url = components.url else { return }
             do {

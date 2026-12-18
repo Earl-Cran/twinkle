@@ -204,7 +204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             Sounds.play(.party)
         case .goodnight:
-            let sleeps = settings.prefs.goodnightSleeps && !preview
+            // Only in the evening or the small hours: a goodnight at 3pm shouldn't turn the lights off.
+            let hour = Calendar.current.component(.hour, from: Date())
+            let sleeps = settings.prefs.goodnightSleeps && !preview && (hour >= 18 || hour < 5)
             heartBurst.showGoodnight(from: parcel.name, text: parcel.text, sleeps: sleeps,
                                      preview: preview, hidden: hidden)
             Sounds.play(.seen)

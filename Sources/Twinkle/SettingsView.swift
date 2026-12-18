@@ -530,7 +530,7 @@ private struct GeneralTab: View {
                 } header: {
                     Text("Notes, parties, goodnights and presents")
                 } footer: {
-                    Text("Also in Twinkle's menu, under Send Something Else. A goodnight shows a moon and stars, then gently puts the other Mac's lights to sleep until 7am. A present waits, wrapped, on the other Mac until the day you choose (Christmas Day, unless you pick another), then sits in the corner of the screen until it's opened; you'll hear when it's arrived and when it's opened. These are sealed so only your two Macs can read them: ntfy.sh just passes on a jumble. Both Macs need this version of Twinkle.")
+                    Text("Also in Twinkle's menu, under Send Something Else. A goodnight shows a moon and stars, then (in the evening) gently puts the other Mac's lights to sleep until 7am. A present waits, wrapped, on the other Mac until the day you choose (Christmas Day, unless you pick another), then sits in the corner of the screen until it's opened; you'll hear when it's arrived and when it's opened. These are sealed so only your two Macs can read them: ntfy.sh just passes on a jumble. Both Macs need this version of Twinkle.")
                         .foregroundStyle(.secondary)
                 }
             }
